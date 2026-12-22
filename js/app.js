@@ -5,7 +5,7 @@ import { questionsOf, questionsText } from "./questions.js";
 import { slidesOf, prepare, link, merge } from "./match.js";
 import { order, selfTest } from "./rank.js";
 import { Sheet } from "./bubbles.js";
-import { keep, recall, forget } from "./store.js";
+import { keep, recall, drop } from "./store.js";
 
 const PROMPT = `اكتب أسئلة الاختبار الموجودة في الصور كما هي، بدون تغيير ولا حذف ولا شرح، بهذا الشكل بالضبط:
 
@@ -17,9 +17,9 @@ const PROMPT = `اكتب أسئلة الاختبار الموجودة في ال�
 
 ضع علامة ✓ قبل الخيار المحدد في الصورة فقط، وإن لم يكن محددًا فلا تضع علامة ولا تخمّن. اترك سطرًا فارغًا بين كل سؤال والذي بعده.`;
 
-const course = { name: "", decks: [], papers: [], picks: {}, done: {}, budget: 0 };
-let base = null, result = null, turn = 0, last = 0;
+let base = null, result = null, turn = 0, last = 0, demo = false, shelf = []; // shelf: the saved courses, the latest first
 const files = () => import("./files.js"), id = () => `${Date.now().toString(36)}${(last++).toString(36)}`;
+const blank = () => ({ id: id(), name: "", decks: [], papers: [], picks: {}, done: {}, budget: 0 }), course = blank();
 const percent = (a, b) => `${Math.round((100 * a) / b)}%`;
 
 // ---- small things ---------------------------------------------------------------------
@@ -31,10 +31,27 @@ async function copy(text) {
   toast("انتسخ");
 }
 let saver;
-function save() {
+function save() { clearTimeout(saver); saver = setTimeout(store, 500); }
+async function store() {
   clearTimeout(saver);
-  saver = setTimeout(() => keep("course", { ...course, decks: course.decks.filter((d) => d.doc).map(({ id, name, size, pdf, password, doc }) => ({ id, name, size, pdf, password, doc })), papers: course.papers.filter((p) => p.text).map(({ id, name, text, photo }) => ({ id, name, text, photo })) }), 500);
+  const decks = course.decks.filter((d) => d.doc), papers = course.papers.filter((p) => p.text); if (demo || !(decks.length || papers.length)) return;
+  await keep(`course-${course.id}`, { ...course, decks: decks.map(({ id, name, size, pdf, password, doc }) => ({ id, name, size, pdf, password, doc })), papers: papers.map(({ id, name, text, photo }) => ({ id, name, text, photo })) });
+  if (!shelf.some((c) => c.id === course.id)) { navigator.storage?.persist?.().catch(() => {}); history.replaceState(null, "", `#${course.id}`); }
+  shelf = [{ id: course.id, name: course.name }, ...shelf.filter((c) => c.id !== course.id)]; await keep("courses", shelf); drawShelf();
 }
+addEventListener("visibilitychange", () => { if (document.hidden) store(); });
+/** Another course, a new one, or the sample: each opens on a fresh page. */
+async function go(where) { await store(); location.hash = where; location.reload(); }
+function drawShelf() {
+  const others = shelf.filter((c) => c.id !== course.id), full = course.decks.length + course.papers.length > 0;
+  $("shelf").hidden = !demo && !others.length && !full;
+  $("shelf").replaceChildren(...[demo && el("span", {}, "هذا مثال على مادة مخترعة."), !demo && others.length > 0 && el("span", {}, "موادك:"), ...(demo ? [] : others.map((c) => el("button", { className: "oval small", onclick: () => go(c.id) }, c.name || "بدون اسم"))), (demo || full) && el("button", { className: demo ? "oval small" : "link", onclick: () => go(demo ? "" : "new") }, demo ? "ابدأ بمادتك" : "مادة جديدة")].filter(Boolean));
+}
+/** Leaves the sample as soon as someone brings files of their own. */
+function own() { if (!demo) return; demo = false; Object.assign(course, blank()); base = result = null; $("course").value = ""; history.replaceState(null, "", "#new"); drawFiles(); show(); }
+
+let lock = null, awake = 0; // the screen stays on while files are read or written
+async function stayAwake(on) { awake += on ? 1 : -1; if (awake && !lock) lock = await navigator.wakeLock?.request("screen").catch(() => null); else if (!awake) { lock?.release().catch(() => {}); lock = null; } }
 
 // ---- pictures of slides, drawn when they come near the screen --------------------------
 
@@ -70,11 +87,11 @@ const unitOf = (slide) => [...new Set([base.units[slide.unit]?.name, fileOf(slid
 // ---- files ----------------------------------------------------------------------------
 
 function row(item, kind) {
-  const list = kind === "deck" ? course.decks : course.papers, drop = () => { item.stop?.abort(); list.splice(list.indexOf(item), 1); if (kind === "deck") keep(`file-${item.id}`, null); drawFiles(kind); refresh(); };
+  const list = kind === "deck" ? course.decks : course.papers, remove = () => { item.stop?.abort(); list.splice(list.indexOf(item), 1); if (kind === "deck") drop(`file-${item.id}`); drawFiles(kind); refresh(); };
   const title = kind === "deck" ? el("b", {}, item.name) : el("b", {}, el("input", { value: item.name, className: "title", maxLength: 60, ariaLabel: "اسم النموذج", oninput: (e) => { item.name = e.target.value.trim() || "نموذج"; save(); later(); } }));
   const [say, look] = sayOf(item, kind), state = el("p", { className: look }, say), side = el("div", { className: "side" });
   if (kind === "paper" && !item.reading && !item.error) side.append(el("button", { className: "link", ariaExpanded: !!item.open, onclick: () => { item.open = !item.open; item.row = null; drawFiles(kind); if (item.open) $(`text-${item.id}`).focus(); } }, item.open ? "تم" : "راجعها"));
-  side.append(el("button", { className: "link", onclick: drop }, item.reading ? "أوقف" : "شيله"));
+  side.append(el("button", { className: "link", onclick: remove }, item.reading ? "أوقف" : "شيله"));
   const li = el("li", {}, title, state, side);
   if (item.reading) { const bar = el("progress", item.of ? { max: item.of, value: item.at } : {}); li.append(bar); item.tick = () => { state.textContent = item.reading; if (item.of) { bar.max = item.of; bar.value = item.at; } }; }
   if (item.locked) { const input = el("input", { type: "password", className: "field", placeholder: "كلمة مرور الملف", ariaLabel: "كلمة مرور الملف", autocomplete: "off" }), go = () => { item.password = input.value; read(item, kind); }; input.onkeydown = (e) => { if (e.key === "Enter") go(); }; li.append(el("div", { className: "row" }, input, el("button", { className: "oval small", onclick: go }, "افتح"))); }
@@ -99,7 +116,7 @@ function drawFiles(kind) {
   if (kind !== "paper") $("deck-list").replaceChildren(...course.decks.map((d) => row(d, "deck")));
   if (kind !== "deck") $("paper-list").replaceChildren(...course.papers.map((p) => (p.open && p.row && !p.reading && !p.error ? p.row : row(p, "paper"))));
   $("example").hidden = course.decks.length + course.papers.length > 0;
-  $("wipe").hidden = !$("example").hidden;
+  $("wipe").hidden = demo || !$("example").hidden; drawShelf();
 }
 
 async function read(item, kind) {
@@ -108,6 +125,7 @@ async function read(item, kind) {
     item.at = at; item.of = of; const left = ((performance.now() - began) / at) * (of - at) / 60000;
     item.reading = `${photo ? "أقرأ الصور" : "قرأت"} ${at} من ${of}${at > 12 && left > 1.2 ? `، باقي تقريبًا ${count(Math.round(left), "minute")}` : ""}`; item.tick?.();
   };
+  stayAwake(true);
   try {
     const { readSlides, readPaper } = await files();
     if (kind === "deck") {
@@ -128,11 +146,11 @@ async function read(item, kind) {
     }
     item.reading = "";
   } catch (error) { item.reading = ""; item.locked = error.code === "password"; item.error = item.locked && item.password ? "كلمة المرور غير صحيحة" : error.code ? error.message : `ما قدرت أقرأ الملف (${String(error.message || error).slice(0, 80)})`; }
-  drawFiles(kind); refresh();
+  stayAwake(false); drawFiles(kind); refresh();
 }
 const isPicture = (f) => f.type.startsWith("image/") || /\.(?:jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name), bareName = (f) => f.name.replace(/\.[^.]+$/, "");
 function add(kind, list) {
-  list = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); if (!list.length) return;
+  list = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); if (!list.length) return; own();
   if (kind === "deck") {
     for (const file of list) {
       const old = course.decks.find((d) => d.name === file.name && d.size === file.size);
@@ -273,31 +291,35 @@ const range = (asked) => { const r = $("budget"); r.ariaValueText = `${r.value} 
 let making = null;
 async function download() {
   if (making) { making.abort(); return; }
-  making = new AbortController(); const { signal } = making, button = $("save"), say = $("save-say"); button.textContent = "أوقف"; say.textContent = "أجهز الملف";
+  making = new AbortController(); const { signal } = making, button = $("save"), say = $("save-say"); button.textContent = "أوقف"; say.textContent = "أجهز الملف"; stayAwake(true);
   try {
     const { studyPdf } = await import("./study.js"), { next, n } = chosen(), top = result.ranked.slice(0, result.asked).sort((a, b) => a.id - b.id).map((r) => ({ slide: base.slides[r.id], cards: cardsOf(r.id), times: r.asked }));
     const blob = await studyPdf({ name: course.name, slides: base.slides, marks: marks(), rows: unitRows().filter((r) => r.questions || base.units.length > 1), papers: result.papers.map((p) => p.name), tested: tested(n), asked: top, next }, (slide) => picture(slide, 1360), { signal, label: (s) => ({ number: nameOf(s), unit: unitOf(s) }), onStep: (k, of) => { say.textContent = `رسمت ${k} من ${of}`; } });
     const url = URL.createObjectURL(blob), name = `${(course.name || "ملف المذاكرة").replace(/[\\/:*?"<>|]+/g, " ").trim()} - يجي.pdf`, a = el("a", { href: url, download: name, className: "oval" }, `احفظ الملف (${size(blob.size)})`);
     say.replaceChildren(a); a.click();
   } catch (error) { say.textContent = error.name === "AbortError" ? "" : `ما اكتمل الملف (${String(error.message || error).slice(0, 80)}). قلل عدد السلايدات وجرب مرة ثانية.`; }
-  making = null; button.textContent = "حمّل ملف المذاكرة PDF";
+  making = null; stayAwake(false); button.textContent = "حمّل ملف المذاكرة PDF";
 }
 
 // ---- beginning ------------------------------------------------------------------------
 
 async function sample() {
-  const { example } = await import("./example.js"), deck = { id: "example", name: `${example.name}.pptx`, size: 41000, pdf: false, doc: example.doc };
-  Object.assign(course, { name: example.name, decks: [deck], papers: example.papers.map(([name, text], k) => ({ id: `example${k}`, name, text, questions: questionsOf(text) })), picks: {}, done: {}, budget: 0 });
+  const { example } = await import("./example.js"), deck = { id: "example", name: `${example.name}.pptx`, size: 41000, pdf: false, doc: example.doc }; demo = true;
+  Object.assign(course, blank(), { name: example.name, decks: [deck], papers: example.papers.map(([name, text], k) => ({ id: `example${k}`, name, text, questions: questionsOf(text) })) });
   $("course").value = course.name; drawFiles(); await refresh(); $("step-result").scrollIntoView({ block: "start" });
 }
-async function restore() {
-  const old = await recall("course"); if (!old?.decks?.length && !old?.papers?.length) return;
-  if (course.decks.length || course.papers.length) return; // the reader was faster
-  Object.assign(course, old); $("course").value = course.name || "";
-  for (const p of course.papers) p.questions = questionsOf(p.text);
+async function begin() {
+  const want = location.hash.slice(1); shelf = (await recall("courses")) || [];
+  if (want === "example") return sample();
+  const which = want !== "new" && (shelf.find((c) => c.id === want) || shelf[0]), old = which && (await recall(`course-${which.id}`));
+  if (old && !course.decks.length && !course.papers.length) { // (unless the reader was faster)
+    Object.assign(course, old); $("course").value = course.name || "";
+    for (const p of course.papers) p.questions = questionsOf(p.text);
+    drawFiles();
+    for (const d of course.decks) d.file = (await recall(`file-${d.id}`)) || null;
+    refresh();
+  }
   drawFiles();
-  for (const d of course.decks) d.file = (await recall(`file-${d.id}`)) || null;
-  drawFiles(); refresh();
 }
 
 for (const [input, kind] of [["slides", "deck"], ["papers", "paper"]]) {
@@ -307,12 +329,17 @@ for (const [input, kind] of [["slides", "deck"], ["papers", "paper"]]) {
   zone.ondrop = (e) => { e.preventDefault(); zone.classList.remove("over"); add(kind, e.dataTransfer.files); };
 }
 addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => e.preventDefault());
-$("paste").onclick = () => { const paper = { id: id(), name: `نموذج ${course.papers.length + 1}`, text: "", questions: [], open: true }; course.papers.push(paper); drawFiles("paper"); $(`text-${paper.id}`).focus(); };
+$("paste").onclick = () => { own(); const paper = { id: id(), name: `نموذج ${course.papers.length + 1}`, text: "", questions: [], open: true }; course.papers.push(paper); drawFiles("paper"); $(`text-${paper.id}`).focus(); };
 $("copy-ask").onclick = () => copy(PROMPT);
 $("course").oninput = (e) => { course.name = e.target.value.trim(); save(); };
 $("budget").oninput = (e) => { course.budget = +e.target.value; save(); budget(false); };
 $("hide").onchange = (e) => { $("step-result").classList.toggle("hide", e.target.checked); for (const q of document.querySelectorAll(".q.seen")) { q.classList.remove("seen"); q.querySelector(".wrong")?.classList.remove("wrong"); } };
-$("save").onclick = download; $("example").onclick = sample;
-$("wipe").onclick = async () => { for (const i of [...course.decks, ...course.papers]) i.stop?.abort(); clearTimeout(saver); await forget(); location.reload(); };
-drawFiles(); if (location.hash === "#example") { history.replaceState(null, "", "app.html"); recall("course").then((old) => (old?.decks?.length || old?.papers?.length ? restore() : sample())); } else restore();
+$("save").onclick = download; $("example").onclick = () => go("example");
+$("wipe").onclick = async () => {
+  for (const i of [...course.decks, ...course.papers]) i.stop?.abort(); clearTimeout(saver);
+  shelf = shelf.filter((c) => c.id !== course.id); await keep("courses", shelf); await drop(`course-${course.id}`, ...course.decks.map((d) => `file-${d.id}`)); demo = true; // nothing more to save
+  location.hash = ""; location.reload();
+};
+addEventListener("hashchange", () => location.reload());
+drawFiles(); begin();
 (window.requestIdleCallback || setTimeout)(() => files().then((f) => f.warm()).catch(() => {}));

@@ -98,6 +98,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .title{font-weight:600;min-height:36px;padding:0;max-width:26ch}
 .course input:focus,.title:focus{outline:0;border-color:var(--ink)}
 .field{border:2px solid var(--line);min-height:44px;padding:4px 12px;border-radius:0;background:#fff;width:auto;max-width:100%}
+.shelf{margin-top:16px}
 .drop{margin-top:14px;border:2px dashed var(--line);background:var(--wash);padding:22px 18px;display:grid;gap:12px;justify-items:center;text-align:center;position:relative}
 .drop.over{border-color:var(--ink);border-style:solid}
 .drop .row{justify-content:center}

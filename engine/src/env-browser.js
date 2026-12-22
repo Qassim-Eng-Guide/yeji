@@ -106,7 +106,7 @@ export async function render(page, scale, turn = 0) {
 /** A page as a canvas, also used to show the original beside its text. */
 export async function paint(page, scale, turn = 0) {
   const view = page.getViewport({ scale, rotation: (page.rotate + turn) % 360 }), s = sheet(view.width, view.height);
-  await page.render({ canvas: s.canvas, canvasContext: s.ctx, viewport: view }).promise;
+  await page.render({ canvas: s.canvas, canvasContext: s.ctx, viewport: view, intent: "print" }).promise; // (drawing for the screen stops while the tab is hidden)
   return s;
 }
 

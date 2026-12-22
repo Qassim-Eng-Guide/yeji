@@ -28,8 +28,6 @@ try {
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#save")]), file = join(folder, "study.pdf"); await download.saveAs(file);
   const bytes = readFileSync(file).toString("latin1"); assert.ok(bytes.startsWith("%PDF-1.7") && bytes.trimEnd().endsWith("%%EOF")); assert.ok(+/\/Count (\d+)/.exec(bytes)[1] >= 5); step(`study file of ${Math.round(bytes.length / 1000)} kB`);
   await page.check("#hide"); await page.locator("#study-list .q li").first().click(); assert.equal(await page.locator("#study-list .q.seen").count(), 1);
-  await page.reload(); await page.waitForSelector("#step-result:not([hidden])"); step("comes back after a reload");
-  await page.click("#wipe"); await page.waitForFunction(() => !document.querySelector("#example")?.hidden && !document.querySelector("#deck-list li"));
 
   // a file of 60 MB, read piece by piece
   const topics = ["Conduction", "Convection", "Radiation", "Entropy", "Enthalpy", "Viscosity", "Buoyancy", "Turbulence", "Diffusion", "Cavitation"], lesson = (t, k) => [`${t} ${k}`, `${t} number ${k} is the property called item ${t.toLowerCase()}${k}`, `It is measured with the ${t.toLowerCase()} meter of type ${k * 7}`];
@@ -39,7 +37,15 @@ try {
   await page.setInputFiles("#papers", [join(folder, "first.txt"), join(folder, "second.txt")]); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); await page.waitForFunction(() => /11 سؤال/.test(document.querySelector("#result-say").textContent)); assert.match(await said("result-say"), /9 سلايدات من أصل 120/);
   await page.locator("#study-list .pic").first().scrollIntoViewIfNeeded(); await page.waitForSelector("#study-list .pic img", { timeout: 60_000 }); assert.ok(await page.locator("#study-list .pic img").first().evaluate((i) => i.decode().then(() => i.naturalWidth > 900))); step("slides are drawn");
 
+  // courses are kept, apart from one another; the sample left with the first file
+  assert.equal(await page.locator("#deck-list li").count(), 1); await page.locator("#course").fill("Heat"); await page.waitForFunction(() => location.hash.length > 5); await page.waitForTimeout(900);
+  await page.reload(); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.inputValue("#course"), "Heat"); assert.match(await said("result-say"), /11 سؤال/); await page.waitForSelector("#study-list .pic img", { timeout: 60_000, state: "attached" }).catch(() => page.locator("#study-list .pic").first().scrollIntoViewIfNeeded()); await page.waitForSelector("#study-list .pic img", { timeout: 60_000 });
+  await page.click("#shelf >> text=مادة جديدة"); await page.waitForFunction(() => !document.querySelector("#deck-list li") && document.querySelector("#shelf button")?.textContent === "Heat"); await page.click("#paste"); await page.locator("#paper-list textarea").fill("1- سؤال أول هنا:\nأ) نعم\nب) لا"); await page.waitForTimeout(1300);
+  await page.click("#shelf >> text=Heat"); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.locator("#shelf button").count(), 2); step("courses are kept apart");
+  await page.click("#wipe"); await page.waitForFunction(() => document.querySelectorAll("#paper-list li").length === 1 && !document.querySelector("#deck-list li")); step("one course is wiped, the other stays");
+
   // files that cannot be read
-  writeFileSync(join(folder, "broken.pdf"), "%PDF-1.7\nnothing here"); await page.setInputFiles("#slides", join(folder, "broken.pdf")); await page.waitForSelector("#deck-list .bad", { timeout: 60_000 }); assert.match(await page.textContent("#deck-list .bad"), /تالف/); step("a broken file is told");
+  writeFileSync(join(folder, "broken.pdf"), "%PDF-1.7\nnothing here"); for (const name of ["one", "two"]) writeFileSync(join(folder, `${name}.pdf`), makePdf([[`Part ${name}`, `The lesson of part ${name}`]])); await page.setInputFiles("#slides", join(folder, "broken.pdf")); await page.waitForSelector("#deck-list .bad", { timeout: 60_000 }); assert.match(await page.textContent("#deck-list .bad"), /تالف/); step("a broken file is told");
+  await page.setInputFiles("#slides", [join(folder, "one.pdf"), join(folder, "two.pdf")]); await page.waitForFunction(() => document.querySelectorAll("#deck-list li").length === 3 && !document.querySelector("#deck-list progress")); await page.locator("#deck-list li", { hasText: "one.pdf" }).locator("text=شيله").click(); assert.deepEqual(await page.locator("#deck-list b").allTextContents(), ["broken.pdf", "two.pdf"]); step("one file is taken away, the others stay");
   assert.deepEqual(errors, []); assert.deepEqual(away, []); step(`${browser.version()} ok, nothing left the device`);
 } finally { await browser.close(); server.close(); }
