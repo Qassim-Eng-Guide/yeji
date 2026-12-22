@@ -12,7 +12,8 @@ const same = (a, b) => a.replace(/[^\p{L}\d]/gu, "") === b.replace(/[^\p{L}\d]/g
 
 /** Lines of a document without page labels, heading signs and table frames. */
 function linesOf(text) {
-  return text.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\r/g, "").split("\n")
+  return text.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").replace(/\r/g, "").slice(0, 600_000).replace(/[^\S\n]{2,}/g, " ").replace(/([^\p{L}\p{N}\s])\1{4,}/gu, "$1$1$1").split("\n").map((l) => l.slice(0, 4000)) // (no paper is longer, and nothing built to be slow gets through)
+   
     .filter((l) => !/^\s*\[[^\]]{1,40}\]\s*$/.test(l) && !/^\s*\|(?:-\|)+\s*$/.test(l) && !/^\s*-{3,}\s*$/.test(l))
     .map((l) => l.replace(/([\s|،.(]|^)([أبجدهو])[il](?=\s*[-–.)])/gu, "$1$2").replace(/^\s*#{1,6}\s+/, "").replace(/\*\*/g, "").replace(/^\s*\|(.*)\|\s*$/, (_, c) => c.replace(/\|/g, "  ")));
 }
@@ -53,15 +54,16 @@ function stems(lines) {
 /** The question, its options and its answer. */
 function parse(block, n) {
   let answer = "", body = [];
+  let waits = false; // "الإجابة:" alone, with the answer on the next line
   for (const line of block) {
     const m = ANSWER.exec(line);
-    if (m && body.length) answer = tidy(m[1]); else body.push(line);
+    if (waits && line.trim()) { answer ||= tidy(line); waits = false; } else if (m && body.length) answer = tidy(m[1]); else if (body.length && /[:：]\s*$/.test(line) && KEY.test(line.trim())) waits = true; else body.push(line);
   }
   if (body.length > 1 && !answer) { // (the answer alone between brackets, under its question)
     const last = body.map((l) => l.trim()).filter(Boolean).pop(), m = /^\((.+)\)\.?$/.exec(last);
     if (m) { answer = tidy(m[1]); body = body.slice(0, body.map((l) => l.trim()).lastIndexOf(last)); }
   }
-  const text = body.join("\n"), marks = [...text.matchAll(MARKER)].map((m) => ({ at: m.index + m[1].length, end: m.index + m[0].length, tick: !!m[2], k: LETTERS.findIndex((l) => l.includes(m[3].toLowerCase())) }));
+  const text = body.join("\n"), marks = [...text.slice(0, 20_000).matchAll(MARKER)].slice(0, 200).map((m) => ({ at: m.index + m[1].length, end: m.index + m[0].length, tick: !!m[2], k: LETTERS.findIndex((l) => l.includes(m[3].toLowerCase())) }));
   let chain = [];
   for (let s = 0; s < marks.length; s++) if (marks[s].k === 0) {
     const run = [marks[s]];
@@ -87,9 +89,41 @@ function parse(block, n) {
   return { n, text: tidy(question), options, right, answer: right >= 0 ? options[right] : answer };
 }
 
+const KEY = /^(?:(?:مفتاح|نموذج|جدول|ورقة)\s+)?(?:ال)?(?:إجابات|اجابات|إجابة|اجابة|إجابه|اجابه|أجوبة|اجوبة|حلول|حل)(?:\s+(?:النموذجية|الصحيحة|الأسئلة|الاسئلة|الاختبار))*\s*:?$|^(?:the\s+)?(?:(?:answers?|solutions?)(?:\s+key)?|key)\s*:?$/iu;
+const ENTRY = /(?:^|[\s,،])\(?(\d{1,3})\)?\s?[-–—.):ـ=]*\s?\(?(هـ|[أاإبجدهوa-f]|صح|خطأ|خطا|true|false|[✓✔✗✘])(?=[\s.,،):–-]|$)/giu;
+
+/** The answers under a heading such as "مفتاح الإجابة": "1- ب 2- ج", one on a line, or a row of numbers above a row of letters. */
+function keyOf(lines, from) {
+  const list = []; let i = from, numbers = null;
+  for (; i < lines.length; i++) {
+    const line = latin(lines[i]).trim(); if (!line) continue;
+    const found = [...line.matchAll(ENTRY)].map((m) => [+m[1], m[2].toLowerCase()]), cells = line.split(/\s+/);
+    if (found.length) { list.push(...found); numbers = null; } else if (cells.length > 2 && cells.every((c) => /^\d{1,3}$/.test(c))) numbers = cells.map(Number);
+    else if (numbers && cells.length === numbers.length && cells.every((c) => /^(?:هـ|[أاإبجدهوa-f])$/iu.test(c))) { list.push(...numbers.map((n, k) => [n, cells[k].toLowerCase()])); numbers = null; } else break;
+  }
+  return { list, end: i };
+}
+function answer(questions, key) {
+  let at = 0;
+  for (const [n, said] of key) {
+    const k = questions.findIndex((q, i) => i >= at && q.n === n); if (k < 0) continue;
+    const q = questions[k], letter = LETTERS.findIndex((l) => l.includes(said)); at = k + 1; if (q.answer) continue;
+    if (/^(?:صح|true|[✓✔])$/iu.test(said)) q.answer = "صح"; else if (/^(?:خطأ|خطا|false|[✗✘])$/iu.test(said)) q.answer = "خطأ"; else if (q.options[letter]) { q.right = letter; q.answer = q.options[letter]; }
+  }
+}
+
 /** @returns {{n:number,text:string,options:string[],right:number,answer:string}[]} */
 export function questionsOf(text) {
-  const lines = linesOf(text), numbers = starts(lines), ends = stems(lines), at = ends.length >= 5 && ends.length > 1.7 * numbers.length ? ends : numbers, out = [];
+  const lines = linesOf(text), out = []; let from = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!KEY.test(lines[i].trim())) continue;
+    const key = keyOf(lines, i + 1); if (key.list.length < 2) continue; // only a line that says "الجواب"
+    const part = read(lines.slice(from, i)); answer(part, key.list); out.push(...part); from = key.end; i = key.end - 1;
+  }
+  return [...out, ...read(lines.slice(from))];
+}
+function read(lines) {
+  const numbers = starts(lines), ends = stems(lines), at = ends.length >= 5 && ends.length > 1.7 * numbers.length ? ends : numbers, out = [];
   if (at.length >= 2) at.forEach((s, k) => out.push(parse([s.text, ...lines.slice(s.i + 1, at[k + 1]?.i ?? lines.length)], s.n)));
   else { // no numbers: a blank line, or a line that ends like a question, parts them
     let block = [];

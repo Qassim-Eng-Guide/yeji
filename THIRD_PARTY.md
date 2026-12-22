@@ -12,4 +12,4 @@
 | [Changa](https://github.com/eliheuer/changa-vf), © 2018 The Changa Project Authors | `fonts/changa-*` | SIL Open Font License 1.1, in `fonts/OFL.txt` |
 | [Readex Pro](https://github.com/ThomasJockin/readexpro), © 2019 The Readex Pro Project Authors | `fonts/readex-pro-*` | SIL Open Font License 1.1, in `fonts/OFL.txt` |
 
-**Change to the reader.** `engine/src/env-browser.js` hands a PDF to pdf.js piece by piece, only the parts that it asks for, and lets the caller pass more options to it. The character maps, the standard fonts and the models are packed into scripts (`pack.js`), which keeps the number of files small.
+**Change to the reader.** `engine/src/env-browser.js` hands a PDF to pdf.js piece by piece, only the parts that it asks for, and lets the caller pass more options to it. `engine/src/text/arabic.js` joins runs of blanks before anything else. The character maps, the standard fonts and the models are packed into scripts (`pack.js`), which keeps the number of files small.

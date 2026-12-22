@@ -19,7 +19,7 @@ export function slidesOf(files) {
     let current = 0;
     const own = units.length;
     for (const p of doc.pages) {
-      const text = pageMarkdown({ ...p, blocks: p.blocks.filter((b) => b.kind !== "image") }).replace(/^\s*#{1,6}\s+/gm, "").trim(), plain = normalize(text), words = plain.match(/\p{L}{2,}|\d+/gu) || [];
+      const text = pageMarkdown({ ...p, blocks: p.blocks.filter((b) => b.kind !== "image") }).replace(/^[^\S\n]*#{1,6}\s+/gm, "").replace(/[^\S\n]{2,}/g, " ").replace(/(?:\n[^\S\n]?){3,}/g, "\n\n").trim().slice(0, 30_000), plain = normalize(text), words = plain.match(/\p{L}{2,}|\d+/gu) || [];
       const m = words.length < 60 ? UNIT.exec(plain) : null, n = m ? ordinal(m[1].trim()) : 0;
       if (n && n !== current) {
         current = n;

@@ -30,6 +30,16 @@ test("questions without numbers", () => {
 test("the text people correct reads back to the same questions", () => {
   for (const list of papers) assert.deepEqual(questionsOf(questionsText(list)), list);
 });
+test("an answer key at the end, in every shape", () => {
+  const paper = "1. وحدة الضغط هي:\nأ) الجول\nب) الباسكال\n2. وحدة القوة هي:\nأ) نيوتن\nب) واط\n3. وحدة القدرة هي:\nأ) جول\nب) واط\n4. القهوة أصلها من اليابان\n", want = ["الباسكال", "نيوتن", "واط", "خطأ"];
+  for (const key of ["مفتاح الإجابة\n1. ب) الباسكال\n2. أ) نيوتن\n3. ب\n4. خطأ", "الإجابات:\n1- ب 2- أ 3- ب 4- خطأ", "# نموذج الإجابة\n|1|ب|\n|2|أ|\n|3|ب|\n|4|خطأ|", "الحل\n١- ب\n٢- أ\n٣- ب\n٤- خطأ"]) assert.deepEqual(questionsOf(`${paper}\n${key}`).map((q) => q.answer), want, key);
+  assert.deepEqual(questionsOf(`${paper}\nمفتاح الإجابات\n|1|2|3|\n|-|-|-|\n|ب|أ|ب|\n\nنموذج ثانٍ\n1. كثافة الماء هي:\nأ) 10\nب) 1000\n2. وحدة الطاقة هي:\nأ) جول\nب) واط\nالإجابات\n1- ب 2- أ`).map((q) => q.answer), ["الباسكال", "نيوتن", "واط", "", "1000", "جول"]);
+});
+test("no text can freeze the page", () => {
+  const n = 600_000, began = performance.now();
+  for (const piece of [" ", "\t", "\n", "-", "|", ".", "✓ ", "أ) \n", "أ) ب) ", "1- 2- ", "\n- ", "-.", "( صح "]) for (const lead of ["", "1- سؤال", "1- سؤال\nأ) ب\n"]) questionsOf(lead + piece.repeat(n / piece.length) + "x");
+  assert.ok(performance.now() - began < 60_000, `${Math.round(performance.now() - began)} ms`);
+});
 test("a paper that is not a paper", () => {
   assert.deepEqual(questionsOf(""), []);
   assert.deepEqual(questionsOf("\n\n  \n"), []);

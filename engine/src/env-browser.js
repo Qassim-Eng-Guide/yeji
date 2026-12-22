@@ -39,23 +39,24 @@ function within(work, alive) {
 
 /** Hands a file to the PDF engine piece by piece, as the engine asks for them: the pictures of a large file are never even read for its text. */
 class Pieces extends pdfjs.PDFDataRangeTransport {
-  constructor(file) { super(file.size, null); this.file = file; }
-  async requestDataRange(begin, end) { this.onDataRange(begin, new Uint8Array(await this.file.slice(begin, end).arrayBuffer())); }
+  constructor(file) { super(file.size, null); this.file = file; this.failed = new Promise((_, fail) => { this.fail = fail; }); this.failed.catch(() => {}); } // `failed`: the file was moved, changed or lost meanwhile
+  async requestDataRange(begin, end) { try { this.onDataRange(begin, new Uint8Array(await this.file.slice(begin, end).arrayBuffer())); } catch (error) { this.fail(error); } }
 }
 
 /** Opens a PDF in a thread of its own, which can be ended even when a file keeps it busy for ever. */
 export async function openPdf(data, password, more = {}) {
+  const range = data instanceof Blob ? new Pieces(data) : null, sound = (work) => { if (!range) return work; work.catch(() => {}); return Promise.race([work, range.failed]); };
   const worker = new pdfjs.PDFWorker({ verbosity: 0 }), task = pdfjs.getDocument({
-    worker, ...(data instanceof Blob ? { range: new Pieces(data), rangeChunkSize: 2 ** 17, disableAutoFetch: true, disableStream: true } : { data: data.slice() }), password, fontExtraProperties: true, verbosity: 0, isEvalSupported: false, maxImageSize: 1.5e8, useWorkerFetch: false, BinaryDataFactory: Data,
+    worker, ...(range ? { range, rangeChunkSize: 2 ** 17, disableAutoFetch: true, disableStream: true } : { data: data.slice() }), password, fontExtraProperties: true, verbosity: 0, isEvalSupported: false, maxImageSize: 1.5e8, useWorkerFetch: false, BinaryDataFactory: Data,
     cMapUrl: `${vendor}pdfjs/cmaps/`, cMapPacked: true, standardFontDataUrl: `${vendor}pdfjs/standard_fonts/`, wasmUrl: `${vendor}pdfjs/wasm/`, ...more,
   });
   const close = async () => { await Promise.race([task.destroy().catch(() => {}), new Promise((next) => setTimeout(next, 1000))]); worker.destroy(); };
   task.promise.catch(() => {}); // heard below
   try {
     await worker.promise; // over a slow connection the engine itself may take minutes to arrive
-    const doc = await within(task.promise);
+    const doc = await within(sound(task.promise));
     doc.close = close;
-    doc.within = (work) => within(work, () => doc.getPageLayout());
+    doc.sound = sound; doc.within = (work) => within(sound(work), () => doc.getPageLayout());
     return doc;
   } catch (error) { close(); throw error; }
 }

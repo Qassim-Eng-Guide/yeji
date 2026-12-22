@@ -28,6 +28,7 @@ export function tidy(s) {
   return s
     .replace(INVISIBLE, "")
     .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000\t]/g, " ")
+    .replace(/ {2,}/g, " ") // first of all: a line of a hundred thousand blanks would slow down what follows
     .replace(TATWEEL, "")
     .replace(/ +(?=[\u064b-\u065f\u0670])/g, "") // a mark never stands after a space
     .replace(/(?<=^|\s)[\u064b-\u065f\u0670]+(?=\s|$)/g, "")

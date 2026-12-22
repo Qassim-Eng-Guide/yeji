@@ -35,7 +35,7 @@ function save() { clearTimeout(saver); saver = setTimeout(store, 500); }
 async function store() {
   clearTimeout(saver);
   const decks = course.decks.filter((d) => d.doc), papers = course.papers.filter((p) => p.text); if (demo || !(decks.length || papers.length)) return;
-  await keep(`course-${course.id}`, { ...course, decks: decks.map(({ id, name, size, pdf, password, doc }) => ({ id, name, size, pdf, password, doc })), papers: papers.map(({ id, name, text, photo }) => ({ id, name, text, photo })) });
+  await keep(`course-${course.id}`, { ...course, decks: decks.map(({ id, name, size, pdf, password, secret, doc }) => ({ id, name, size, pdf, secret: !!(password || secret), doc })), papers: papers.map(({ id, name, text, photo }) => ({ id, name, text, photo })) });
   if (!shelf.some((c) => c.id === course.id)) { navigator.storage?.persist?.().catch(() => {}); history.replaceState(null, "", `#${course.id}`); }
   shelf = [{ id: course.id, name: course.name }, ...shelf.filter((c) => c.id !== course.id)]; await keep("courses", shelf); drawShelf();
 }
@@ -67,7 +67,10 @@ async function pump() {
   if (busy) return; busy = true;
   while (queue.length) {
     const box = queue.pop(); if (!box.near || !box.isConnected || box.done) continue;
-    try { const key = box.key; let url = shown.get(key); if (!url) { url = URL.createObjectURL(await picture(box.slide, 960)); shown.set(key, url); } if (box.key === key) box.put(url); } catch { box.lastChild.textContent = "ما قدرت أعرض هذا السلايد"; box.done = true; }
+    try { const key = box.key; let url = shown.get(key); if (!url) { url = URL.createObjectURL(await picture(box.slide, 960)); shown.set(key, url); } if (box.key === key) box.put(url); } catch (error) {
+      box.lastChild.textContent = "ما قدرت أعرض هذا السلايد"; box.done = true;
+      if (/NotReadable|NotFound/.test(error?.name)) { base.decks[box.slide.file].file = null; drawFiles("deck"); refresh(); } // moved or changed since it was chosen: its text stays, and the reader is told
+    }
   }
   busy = false;
 }
@@ -133,7 +136,7 @@ async function read(item, kind) {
       if (signal.aborted) return;
       item.doc = { pages: doc.pages.map(({ number, blocks, width, height }) => ({ number, blocks, ratio: width && height ? Math.round((1000 * width) / height) / 1000 : 0 })) };
       if (!item.doc.pages.length) throw new Error("ما لقيت سلايدات في الملف");
-      keep(`file-${item.id}`, item.file);
+      base = null; if (!item.password) keep(`file-${item.id}`, item.file); // a locked file is asked for again: passwords are never kept
     } else {
       let text = "";
       for (const [k, file] of item.files.entries()) {
@@ -154,7 +157,7 @@ function add(kind, list) {
   if (kind === "deck") {
     for (const file of list) {
       const old = course.decks.find((d) => d.name === file.name && d.size === file.size);
-      if (old?.doc) { if (!old.file) { old.file = file; keep(`file-${old.id}`, file); base = null; } else toast("هذا الملف موجود"); refresh(); continue; }
+      if (old?.doc) { if (old.file) toast("هذا الملف موجود"); else { old.file = file; base = null; if (old.secret) chain(() => read(old, "deck")); else keep(`file-${old.id}`, file); } refresh(); continue; }
       const deck = { id: id(), name: file.name, size: file.size, pdf: /\.pdf$/i.test(file.name) || file.type === "application/pdf", file, reading: "ينتظر دوره" }; course.decks.push(deck); chain(() => read(deck, "deck"));
     }
     if (!course.name && list.length === 1) { course.name = bareName(list[0]).replace(/[_-]+/g, " ").trim().slice(0, 80); $("course").value = course.name; }
@@ -316,7 +319,7 @@ async function begin() {
     Object.assign(course, old); $("course").value = course.name || "";
     for (const p of course.papers) p.questions = questionsOf(p.text);
     drawFiles();
-    for (const d of course.decks) d.file = (await recall(`file-${d.id}`)) || null;
+    for (const d of course.decks) { const kept = !d.secret && (await recall(`file-${d.id}`)); d.file = kept && (await (await files()).alive(kept)) ? kept : null; }
     refresh();
   }
   drawFiles();

@@ -12,6 +12,7 @@ const bare = (page) => !page.blocks.some((b) => b.kind !== "image" && (b.text ||
 const plainError = (error) => {
   const why = String(error?.message || error);
   if (error instanceof FileError) return error;
+  if (/NotReadable|NotFound/.test(error?.name)) return new FileError("lost", "الملف تغيّر أو انتقل من مكانه. اختره مرة ثانية");
   if (/password/i.test(why) || error?.name === "PasswordException") return new FileError("password", "الملف محمي بكلمة مرور");
   if (/fake worker|imported module|importing a module|failed to fetch|networkerror|load failed/i.test(why)) return new FileError("offline", "ما اكتمل تحميل قارئ الملفات. تأكد من الاتصال ثم حدّث الصفحة");
   if (/invalid pdf|invalidpdf|missing pdf|bad (?:end|xref)|xref/i.test(why)) return new FileError("damaged", "الملف تالف أو ناقص. نزّله مرة ثانية وجرب");
@@ -47,10 +48,13 @@ export async function readPaper(file, { onPage, onPicture, signal, password } = 
 
 const LIGHT = { canvasMaxAreaInBytes: 4 * 1600 * 1000 }; // photos larger than any screen are made smaller before they are unpacked
 
+/** Whether a file that was kept can still be read; some browsers lose files that were kept in a private window. */
+export const alive = (file) => file.slice(0, 16).arrayBuffer().then((b) => b.byteLength > 0, () => false);
+
 /** Pictures of slides, one at a time: phones have little memory for canvases. */
 export class Pictures {
   constructor(files) { this.files = files; this.open = null; this.line = Promise.resolve(); }
-  has(slide) { const f = this.files[slide.file]; return !!f?.file && f.pdf; }
+  has(slide) { const f = this.files[slide.file]; return !!f?.file && f.pdf && !f.locked && !f.reading; }
   /** The open file. It is opened anew after some slides, which gives back all the memory it took. */
   async doc(file) {
     if (this.open?.file === file && this.open.made++ < 40) return this.open.doc;
@@ -61,7 +65,7 @@ export class Pictures {
   /** @returns {Promise<Blob>} */
   of(slide, width = 1360) {
     const job = this.line.then(async () => {
-      const { paint } = await load(), doc = await this.doc(slide.file), page = await doc.getPage(slide.page), { canvas } = await paint(page, width / page.getViewport({ scale: 1 }).width);
+      const { paint } = await load(), doc = await this.doc(slide.file), { page, canvas } = await doc.sound((async () => { const page = await doc.getPage(slide.page); return { page, ...(await paint(page, width / page.getViewport({ scale: 1 }).width)) }; })());
       const blob = await new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("canvas"))), "image/jpeg", 0.8)), shape = { w: canvas.width, h: canvas.height };
       canvas.width = canvas.height = 0;
       page.cleanup();
