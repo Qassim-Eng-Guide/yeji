@@ -1,0 +1,7 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "شغّل الموقع", "type": "shell", "command": "npm start", "isBackground": true, "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+    { "label": "شغّل الاختبارات", "type": "shell", "command": "npm test", "group": "test", "problemMatcher": [] }
+  ]
+}

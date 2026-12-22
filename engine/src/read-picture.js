@@ -1,0 +1,36 @@
+// A page that exists only as a picture: find its size and direction, read it, lay it out.
+
+import { layoutPage } from "./layout/page.js";
+import { asPage } from "./ocr.js";
+
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] || 0;
+
+/**
+ * @param view size of the page in points
+ * @param draw (scale, turn) => Promise<{file, rules}> renders the page for reading
+ */
+export async function readPicture(view, draw, env) {
+  const long = Math.max(view.width, view.height), short = Math.min(view.width, view.height);
+  const fit = (dpi) => Math.min(dpi / 72, 4200 / long, 3400 / short);
+  const first = Math.max(fit(200), Math.min(fit(400), 1200 / short)); // small pages are often phone pictures
+  let best = null;
+  const value = (r) => r.confidence * Math.min(200, r.words.length), began = Date.now();
+  for (const turn of [0, 90, 270, 180]) {
+    const read = await env.reader.read(await draw(first, turn));
+    if (!best || value(read) > value(best) * 1.15) best = { ...read, turn, scale: first };
+    if (best.confidence >= 62 && best.words.length > 3) break;
+    if (turn === 0 && read.words.length < 2) break; // no text to turn
+    if (Date.now() - began > (best.confidence < 25 ? 7000 : 25000)) break; // a drawing that takes long and says nothing
+  }
+  // Small print needs a closer look.
+  const high = middle(best.words.map((w) => w.high));
+  const closer = Math.min(first * Math.min(3, Math.max(1.5, 32 / Math.max(8, high))), fit(450));
+  if (best.words.length > 1 && best.confidence > 20 && (best.confidence < 74 || high < 21) && closer > first * 1.2 && Date.now() - began < 40000) {
+    const read = await env.reader.read(await draw(closer, best.turn));
+    if (read.confidence > best.confidence + 1.5) best = { ...read, turn: best.turn, scale: closer };
+  }
+  const sideways = best.turn % 180 !== 0;
+  const size = { width: sideways ? view.height : view.width, height: sideways ? view.width : view.height };
+  const result = layoutPage({ ...size, glyphs: [], boxes: [], images: [], ...asPage(best, best.scale), ocr: true });
+  return { ...result, ...size, confidence: best.confidence };
+}

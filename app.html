@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>أداة يجي؟</title>
+<meta name="description" content="اختر سلايدات مادتك وأسئلة السنوات السابقة، وتطلع لك السلايدات اللي تجي منها الأسئلة. كل شيء داخل جهازك.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="tool">
+<main class="paper">
+  <h1 class="unseen">أداة يجي؟</h1>
+  <header class="head">
+    <div><a class="mark" href="./" aria-label="يجي؟ الصفحة الرئيسية">يجي؟</a></div>
+    <div class="course"><label for="course"><b>اسم المادة</b></label><input id="course" autocomplete="off" maxlength="80" placeholder="مثال: إحصاء 101"></div>
+  </header>
+
+  <section class="ask" id="step-slides">
+    <h2><span>1.</span> سلايدات المادة</h2>
+    <div class="drop" data-for="slides">
+      <input type="file" id="slides" multiple accept=".pdf,.pptx,.pptm,.ppsx,.ppt,.docx,.doc,.odp">
+      <div class="row"><label class="oval full" for="slides">اختر السلايدات</label><button class="oval" id="example">جرّب بمثال جاهز</button></div>
+      <p class="quiet">PDF أفضل، لأن صور السلايدات تطلع معه في ملف المذاكرة. الملف الكبير عادي، وملفاتك ما تطلع من جهازك.</p>
+    </div>
+    <ul class="files" id="deck-list"></ul>
+  </section>
+
+  <section class="ask" id="step-papers">
+    <h2><span>2.</span> أسئلة السنوات السابقة</h2>
+    <div class="drop" data-for="papers">
+      <input type="file" id="papers" multiple accept=".pdf,.docx,.doc,.txt,.md,.rtf,.odt,.pptx,image/*">
+      <div class="row"><label class="oval full" for="papers">اختر الاختبارات</label><button class="oval" id="paste">الصق الأسئلة</button></div>
+      <p class="quiet">كل ملف نموذج لحاله، والصور اللي تختارها مع بعض نموذج واحد. مع نموذجين أو أكثر تختبر الأداة نفسها وتقول لك كم تغطي.</p>
+    </div>
+    <ul class="files" id="paper-list"></ul>
+    <details class="tips" id="photo-tips"><summary>عندك صور اختبار؟ كذا تطلع أدق</summary><ul>
+      <li>في الآيفون: افتح الصورة، اضغط مطولًا على الكلام، اختر «تحديد الكل» ثم «نسخ»، والصقه هنا.</li>
+      <li>أو أعط الصور لأي ذكاء اصطناعي مع طلب جاهز، والصق رده هنا. <button class="link" id="copy-ask">انسخ الطلب</button></li>
+    </ul></details>
+  </section>
+
+  <p class="working" id="working" role="status" hidden></p>
+
+  <section class="ask" id="step-check" hidden>
+    <h2>تأكد معي</h2>
+    <p id="check-say"></p>
+    <div id="check-card"></div>
+  </section>
+
+  <section class="ask" id="step-result" hidden>
+    <h2><span>3.</span> السلايدات اللي تجي</h2>
+    <p class="say" id="result-say"></p>
+    <figure class="sheet"><canvas id="sheet" role="img"></canvas><figcaption><div class="key"><span>انسأل عنه</span><span class="next">الأقرب له</span><span class="none">الباقي</span></div><p class="note" id="sheet-note"></p></figcaption></figure>
+    <label class="say" for="budget" id="budget-say"></label>
+    <input type="range" id="budget">
+    <p class="answer" id="test-say"></p>
+    <div class="row get"><button class="oval full" id="save">حمّل ملف المذاكرة PDF</button><span class="quiet" id="save-say" role="status"></span></div>
+    <div id="units"></div>
+    <h3 class="part" id="asked-head"></h3>
+    <div class="row"><label class="row"><input type="checkbox" id="hide"> أخفِ الأجوبة، أبي أختبر نفسي</label><span class="quiet" id="done-say"></span></div>
+    <ol class="study" id="study-list"></ol>
+    <h3 class="part" id="more-head"></h3>
+    <ol class="more" id="more-list"></ol>
+  </section>
+
+  <footer class="end">
+    <p class="made">صنع بواسطة <a href="https://x.com/mansouer_" rel="me noopener">منصور <bdi dir="ltr">@mansouer_</bdi></a></p>
+    <p class="rights">© 2026 منصور. مفتوح المصدر على <a href="https://github.com/Qassim-Eng-Guide/yeji" rel="noopener">GitHub</a> برخصة MIT.</p>
+    <button class="link" id="wipe">امسح مادتي من هذا المتصفح</button>
+  </footer>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="chooser" aria-labelledby="chooser-head"></dialog>
+<script src="js/old.js"></script>
+<script type="module" src="js/app.js"></script>
+<noscript><p class="working">الأداة تشتغل داخل المتصفح، فتحتاج JavaScript مفعّل.</p></noscript>
+</body>
+</html>

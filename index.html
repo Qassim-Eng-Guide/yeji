@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>يجي؟ اعرف أي سلايدات تجي منها أسئلة الاختبار</title>
+<meta name="description" content="أداة مجانية ومفتوحة المصدر: تعطيها سلايدات مادتك وأسئلة السنوات السابقة، وتطلع لك السلايدات اللي تجي منها الأسئلة. كل شيء داخل جهازك.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="منصور @mansouer_">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; form-action 'none'; base-uri 'none'">
+<link rel="canonical" href="https://qassim-eng-guide.github.io/yeji/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_SA">
+<meta property="og:url" content="https://qassim-eng-guide.github.io/yeji/">
+<meta property="og:title" content="يجي؟ اعرف أي سلايدات تجي منها الأسئلة">
+<meta property="og:description" content="427 سلايد، وكل أسئلة الاختبارات السابقة جت من 65 منها. وش الرقم في مادتك؟">
+<meta property="og:image" content="https://qassim-eng-guide.github.io/yeji/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@mansouer_">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="paper">
+  <header class="head">
+    <div><p><b>المادة:</b> مادتك أنت</p><p><b>الزمن:</b> دقائق</p></div>
+    <div class="name"><h1>يجي؟</h1></div>
+    <div><p><b>السعر:</b> مجاني</p><p><b>ملفاتك:</b> تبقى عندك</p></div>
+  </header>
+  <section class="open">
+    <p class="say">عطه سلايدات مادتك وأسئلة السنوات السابقة، ويطلع لك السلايدات اللي تجي منها الأسئلة.</p>
+    <p class="row"><a class="oval full" href="app.html">ابدأ بمادتك</a><a class="oval" href="app.html#example">شف مثال جاهز</a></p>
+  </section>
+
+  <section class="ask" id="q1">
+    <h2><span>السؤال الأول:</span> كم سلايد جت منه كل الأسئلة؟</h2>
+    <p>مادة حقيقية فيها 427 سلايد، ولها 4 نماذج اختبارات سابقة فيها 114 سؤال.</p>
+    <div class="choices" id="choices" role="group" aria-label="اختر الإجابة">
+      <button><i>أ</i><span>350</span></button><button><i>ب</i><span>240</span></button><button><i>ج</i><span>140</span></button><button data-right><i>د</i><span>65</span></button>
+    </div>
+    <p class="answer" id="answer" role="status" hidden></p>
+    <figure class="sheet"><canvas id="sheet" role="img" aria-label="ورقة إجابة فيها 427 دائرة، دائرة لكل سلايد. بعد الإجابة تتظلل 65 دائرة جت منها الأسئلة."></canvas><figcaption class="note" id="sheet-note">كل دائرة سلايد. اختر إجابتك وشوف.</figcaption></figure>
+  </section>
+
+  <section class="ask" id="q2">
+    <h2><span>السؤال الثاني:</span> عندك وقت لكم سلايد؟</h2>
+    <label class="say" for="time" id="time-say">أول 160 سلايد في ترتيب الأداة فيها جواب 87% من أسئلة ما شافتها.</label>
+    <input type="range" id="time" min="0" max="280" value="160" step="5">
+    <p class="quiet">انحسبت كذا: أخفينا كل اختبار عن الأداة، ورتبت السلايدات من الاختبارات الباقية، ثم عدّينا كم سؤال من المخفي جا منها. هذي نتيجة مادة واحدة، والأداة تعيد نفس الاختبار على أسئلة مادتك وتعطيك رقمها.</p>
+  </section>
+
+  <section class="ask">
+    <h2><span>السؤال الثالث:</span> وش أسوي؟</h2>
+    <ol class="steps">
+      <li><i>1</i><div><h3>اختر سلايدات المادة</h3><p>PDF أو PowerPoint، ولو كان الملف كبير.</p></div></li>
+      <li><i>2</i><div><h3>أضف أسئلة السنوات السابقة</h3><p>ملفات، أو نص تلصقه، أو صور. وكل ما زادت النماذج صار الترتيب أدق.</p></div></li>
+      <li><i>3</i><div><h3>ذاكر اللي يجي أول</h3><p>كل سلايد وتحته الأسئلة اللي جت منه بأجوبتها، وتقدر تخفي الأجوبة وتختبر نفسك.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="ask">
+    <h2><span>السؤال الرابع:</span> وش يطلع لي؟</h2>
+    <p>ملف PDF تذاكر منه: السلايدات اللي انسأل عنها، ثم الأقرب لها. هذا ملف المثال الجاهز.</p>
+    <div class="pages"><img src="img/study-1.png" width="680" height="962" loading="lazy" alt="غلاف ملف المذاكرة: 12 سلايد جت منها الأسئلة، وعدد أسئلة كل محاضرة"><img src="img/study-2.png" width="680" height="962" loading="lazy" alt="صفحة فيها سلايد وتحته الأسئلة اللي جت منه، والجواب الصحيح مظلل"><img src="img/study-3.png" width="680" height="962" loading="lazy" alt="صفحة من السلايدات الأقرب، اللي ما جا منها شيء للحين"></div>
+  </section>
+
+  <section class="ask">
+    <h2><span>السؤال الخامس:</span> صح أم خطأ؟</h2>
+    <ul class="truth">
+      <li><h3>ملفاتك تُرفع على الإنترنت.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>القراءة كلها داخل متصفحك. ما فيه خادم يستقبل ملفاتك، ولا حساب، ولا تتبّع.</p></li>
+      <li><h3>تضمن لك أسئلة الاختبار.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>هي ترجيح من أسئلة السنوات السابقة. إذا تغيّر الدكتور أو المنهج تغيّرت النتيجة، فإن بقي وقت راجع الباقي.</p></li>
+      <li><h3>تتحمل ملف حجمه 200 ميجابايت.</h3><div role="img" aria-label="صح"><i class="on">صح</i><i>خطأ</i></div><p>جربناها على كمبيوتر بملف 204 ميجابايت فيه 427 سلايد، وقرأته في أقل من دقيقة. الجوال أبطأ.</p></li>
+      <li><h3>صور الجوال بنفس دقة النص المكتوب.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>تقرأ الصور، لكن تفوتها أسئلة. الأدق تنسخ النص من الصورة في الآيفون، أو تطلب من أي ذكاء اصطناعي يكتبها لك وتلصقها، والطلب جاهز داخل الأداة.</p></li>
+      <li><h3>تحتاج اشتراك.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>مجانية ومفتوحة المصدر، وما تستهلك من اشتراك أي ذكاء اصطناعي.</p></li>
+    </ul>
+  </section>
+
+  <footer class="end">
+    <h2>انتهت الأسئلة. وفقك الله.</h2>
+    <a class="oval full" href="app.html">ابدأ بمادتك</a>
+    <p class="made">صنع بواسطة <a href="https://x.com/mansouer_" rel="me noopener">منصور <bdi dir="ltr">@mansouer_</bdi></a></p>
+    <p class="rights">© 2026 منصور. مفتوح المصدر على <a href="https://github.com/Qassim-Eng-Guide/yeji" rel="noopener">GitHub</a> برخصة MIT.</p>
+  </footer>
+</main>
+<script type="module" src="js/landing.js"></script>
+</body>
+</html>

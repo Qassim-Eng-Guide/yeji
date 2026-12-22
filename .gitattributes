@@ -1,0 +1,11 @@
+engine/vendor/** linguist-vendored
+engine/models/** linguist-vendored
+*.js text eol=lf
+*.mjs text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.woff2 binary
+*.wasm binary
+*.ttf binary
+*.png binary
