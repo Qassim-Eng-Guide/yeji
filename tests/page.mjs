@@ -39,7 +39,11 @@ try {
 
   // courses are kept, apart from one another; the sample left with the first file
   assert.equal(await page.locator("#deck-list li").count(), 1); await page.locator("#course").fill("Heat"); await page.waitForFunction(() => location.hash.length > 5); await page.waitForTimeout(900);
-  await page.reload(); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.inputValue("#course"), "Heat"); assert.match(await said("result-say"), /11 سؤال/); await page.waitForSelector("#study-list .pic img", { timeout: 60_000, state: "attached" }).catch(() => page.locator("#study-list .pic").first().scrollIntoViewIfNeeded()); await page.waitForSelector("#study-list .pic img", { timeout: 60_000 });
+  await page.reload(); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.inputValue("#course"), "Heat"); assert.match(await said("result-say"), /11 سؤال/); 
+  if (/اختره مرة ثانية/.test(await page.textContent("#deck-list p"))) { // Safari keeps no files in a private window, and tests run in one: the slides come back as text until the file is chosen again
+    await page.waitForSelector("#study-list .words"); await page.setInputFiles("#slides", big); await page.waitForFunction(() => !/اختره/.test(document.querySelector("#deck-list p").textContent)); assert.equal(await page.locator("#deck-list li").count(), 1); step("the file itself was not kept, and was chosen again");
+  }
+  await page.waitForFunction(() => document.querySelector("#study-list .pic")); await page.locator("#study-list .pic").first().scrollIntoViewIfNeeded(); await page.waitForSelector("#study-list .pic img", { timeout: 60_000 }); step("comes back after a reload");
   await page.click("#shelf >> text=مادة جديدة"); await page.waitForFunction(() => !document.querySelector("#deck-list li") && document.querySelector("#shelf button")?.textContent === "Heat"); await page.click("#paste"); await page.locator("#paper-list textarea").fill("1- سؤال أول هنا:\nأ) نعم\nب) لا"); await page.waitForTimeout(1300);
   await page.click("#shelf >> text=Heat"); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.locator("#shelf button").count(), 2); step("courses are kept apart");
   await page.click("#wipe"); await page.waitForFunction(() => document.querySelectorAll("#paper-list li").length === 1 && !document.querySelector("#deck-list li")); step("one course is wiped, the other stays");
