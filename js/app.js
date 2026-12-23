@@ -6,6 +6,7 @@ import { bubble, slideView, questionView, answerOf, fromOf, toast, thanks } from
 import { quizStart, quizEnd, playing, alone } from "./quiz.js";
 import { Sheet } from "./bubbles.js";
 import { support } from "./support.js";
+import { install } from "./install.js";
 
 const { course } = state, VIEWS = ["slides", "papers", "result"]; let view = "", stale = true, unit = "";
 const put = (box, ...kids) => box.replaceChildren(...kids.flat().filter(Boolean)), fill = (id, ...kids) => put($(id), ...kids), say = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
@@ -174,7 +175,7 @@ function drawShelf() {
   fill("shelf-list", list.map((c) => { const name = c.name || "بدون اسم", here = c.id === course.id && !state.demo, off = el("button", { className: "link", ariaLabel: `احذف ${name}`, onclick: () => { if (off.sure) forget(c.id); else { off.sure = true; off.textContent = "متأكد؟"; off.classList.add("bad"); } } }, "احذفها"); return el("li", {}, el("button", { className: "pick", ariaCurrent: here ? "true" : null, onclick: () => (here ? $("shelf").close() : go(c.id)) }, el("b", { dir: "auto" }, name), el("span", {}, [here && "المفتوحة الحين", c.size > 0 && size(c.size)].filter(Boolean).join("، "))), off); }));
 }
 $("open-shelf").onclick = async () => { await shelf(); if (!state.shelf.length) return; drawShelf(); $("shelf").showModal(); }; $("open-help").onclick = () => $("help").showModal(); $("new-course").onclick = () => go("new");
-support($("support")); document.addEventListener("click", (e) => { if (!e.target.closest?.("[data-support]")) return; for (const box of document.querySelectorAll("dialog[open]")) box.close(); $("support").showModal(); });
+install(); support($("support")); document.addEventListener("click", (e) => { if (!e.target.closest?.("[data-support]")) return; for (const box of document.querySelectorAll("dialog[open]")) box.close(); $("support").showModal(); });
 for (const b of document.querySelectorAll("dialog [data-close]")) b.onclick = () => b.closest("dialog").close();
 for (const box of document.querySelectorAll("dialog")) box.addEventListener("click", (e) => { if (e.target === box && box.id !== "asked") box.close(); });
 

@@ -109,6 +109,11 @@ test("a photographed exam: numbers that go up, and options that belong to them",
 /** A photographed page of these lines, from the top down; "|" is a wide space, as between options that stand beside each other. */
 const photographed = (...lines) => [{ number: 1, view: { width: 612, height: 828, lines: lines.map((line, i) => { let x = 560; const y = 90 + 26 * i, words = []; for (const part of line.split(" ")) { if (part === "|") { x -= 60; continue; } const w = 6.2 * part.length; words.push([part, x - w, y - 12, x, y + 3]); x -= w + 5; } return { words, y, high: 17 }; }) } }];
 const readings = (...lines) => questionsIn(photographed(...lines)).questions.map((q) => [q.text, q.options.map((o) => o.text)]);
+test("a photo that stands on its head is read on a slow device too", async () => {
+  const now = Date.now; let clock = 0; Date.now = () => clock; const tried = [], words = (confidence) => ({ confidence, rules: [], words: Array.from({ length: 80 }, (_, i) => ({ text: "كلمة", x0: 40 + 90 * (i % 8), y0: 40 + 40 * Math.floor(i / 8), x1: 110 + 90 * (i % 8), y1: 64 + 40 * Math.floor(i / 8), high: 24, conf: confidence, line: Math.floor(i / 8) })) });
+  try { const { readPicture } = await import("../engine/src/read-picture.js"); await readPicture({ width: 600, height: 800 }, async (scale, turn) => turn, { patient: true, reader: { read: async (turn) => { tried.push(turn); clock += 50_000; return words(turn === 180 ? 90 : 9); } } }).catch(() => {}); } finally { Date.now = now; }
+  assert.deepEqual(tried.slice(0, 2), [0, 180]);
+});
 test("the head of a paper and the ornament at its end are no questions", () => {
   const asked = ["1- أول ميناء صدّر القهوة إلى العالم هو:", "أ- المخا | ب- جدة | ج- عدن | د- ينبع", "2- هز الفنجال عند شرب القهوة السعودية يعني:", "أ- زدني | ب- اكتفيت | ج- القهوة باردة | د- أضف الهيل"], want = [["أول ميناء صدّر القهوة إلى العالم هو:", ["المخا", "جدة", "عدن", "ينبع"]], ["هز الفنجال عند شرب القهوة السعودية يعني:", ["زدني", "اكتفيت", "القهوة باردة", "أضف الهيل"]]];
   assert.deepEqual(readings("جامعة البن | كلية الضيافة | قسم القهوة", "الاختبار النهائي الفصل الدراسي الأول | اسم الطالب: | الرقم الجامعي:", ...asked, "ܓܟܘ ܀ ܓܟܘ", "انتهت الأسئلة مع تمنياتي بالتوفيق"), want); assert.deepEqual(readings(...asked, "سصثق صسثق"), want);

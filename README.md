@@ -4,7 +4,7 @@
 
 **افتحه من الجوال أو الكمبيوتر:** https://mansouer-dev.github.io/yeji/
 
-مجاني، بدون حساب، وما يحتاج تنزيل. وملفاتك ما تطلع من جهازك: كل شيء يصير داخل المتصفح.
+مجاني، بدون حساب، وما يحتاج تنزيل. وملفاتك ما تطلع من جهازك: كل شيء يصير داخل المتصفح. وتقدر [تركّبه على جهازك](#ركّبه-على-جهازك) مثل أي تطبيق.
 
 [English](#english)
 
@@ -21,9 +21,19 @@
 - **«احفظها PDF»**: ملف فيه كل سلايد وتحته أسئلته، تذاكر منه أو تطبعه أو ترسله لزميلك.
 - **«احفظها في موادي»**: ترجع للمادة نفسها بعدين على نفس الجهاز، وتحذفها متى ما بغيت.
 
-كل ما فتحت الأداة تلقاها فاضية، واللي ما حفظته ينمسح. وسفاري يمسح بيانات أي موقع ما انفتح أسبوع، فاحفظ مادتك PDF، أو أضف الأداة إلى الشاشة الرئيسية من زر المشاركة.
+كل ما فتحت الأداة تلقاها فاضية، واللي ما حفظته ينمسح. وسفاري يمسح بيانات أي موقع ما انفتح أسبوع، فاحفظ مادتك PDF، أو ركّب الأداة على جهازك.
 
 **تصوير الورقة:** صوّرها كاملة ومن فوقها مباشرة، كل صفحة بصورة، في مكان مضيء. وإذا حددت الأجوبة بقلم فسفوري تعرفها الأداة، وتخفيها وقت الاختبار. وإذا حليتها بقلم أحمر أو أزرق تخفي علاماتك، أما الأسود والرصاص فيبقون ظاهرين.
+
+## ركّبه على جهازك
+
+ما هو لازم، لكنه يصير بين تطبيقاتك ويفتح حتى بدون نت. افتح [الأداة](https://mansouer-dev.github.io/yeji/app.html) ثم:
+
+- **آيفون وآيباد:** من Safari، زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية».
+- **أندرويد:** من Chrome، القائمة ⋮، ثم «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».
+- **الكمبيوتر:** من Chrome أو Edge، علامة التثبيت في شريط العنوان. وفي Safari على الماك: «ملف»، ثم «إضافة إلى Dock».
+
+ركّبه قبل ما تحفظ موادك: على أجهزة أبل ما ينتقل اللي حفظته في المتصفح إلى التطبيق.
 
 ## جرّبناه على مادة حقيقية
 
@@ -74,12 +84,13 @@ npm start
 | `index.html` و`js/landing.js` | الصفحة الأولى |
 | `app.html` و`js/app.js` و`js/quiz.js` | الأداة: الخطوات والنتيجة، و«اختبر نفسك» |
 | `js/` | الأسئلة، القص، الربط، الترتيب، وملف المذاكرة |
+| `sw.js` و`js/install.js` | تركيب الأداة على الجهاز، وفتحها بدون نت |
 | `engine/` | قارئ الملفات من [نقي](https://github.com/mansouer-dev/naqi)، مع إضافات للاختبارات المصوّرة |
 | `example/` | اختبارات المثال، وهي مخترعة. تنعاد بـ `node tools/make-example.mjs` |
 | `tools/` | خادم للتجربة على جهازك، وتجهيز الموقع للنشر |
 | `tests/` | الاختبارات، وتعاد مع كل تعديل على Chrome وFirefox ومحرك Safari |
 
-يشتغل على متصفحات 2023 أو أحدث: جُرّب على Chrome 109 والحديث، وFirefox، وWebKit (محرك Safari).
+يشتغل على متصفحات 2023 أو أحدث: جُرّب على Chrome 109 والحديث، وFirefox من 115 إلى الحديث، وWebKit (محرك Safari) من 17.4 إلى الحديث. ويفتح بدون نت في Chrome وEdge وSafari.
 
 لقيت خطأ أو عندك فكرة؟ [افتح Issue](https://github.com/mansouer-dev/yeji/issues)، ولا ترفق فيه أسئلة اختبار أو ملفات مادتك.
 
@@ -95,7 +106,7 @@ npm start
 
 ## English
 
-**Yeji** («يجي؟», "will it be on the exam?") takes the slides of a course and its past exam papers, cuts every question out of its paper, photo or PDF, and lays it under the slide that answers it. Then you can test yourself on the same questions, one at a time, with the highlighted answers hidden until you choose. It runs in the browser: no account, no server, no AI service, and no file leaves the device. The interface is Arabic; slides and questions may be Arabic or English.
+**Yeji** («يجي؟», "will it be on the exam?") takes the slides of a course and its past exam papers, cuts every question out of its paper, photo or PDF, and lays it under the slide that answers it. Then you can test yourself on the same questions, one at a time, with the highlighted answers hidden until you choose. It runs in the browser: no account, no server, no AI service, and no file leaves the device. It can be installed like an app, and then opens without a connection (Chrome, Edge, Safari). The interface is Arabic; slides and questions may be Arabic or English.
 
 On one real course (427 slides, 204 MB, four past papers), all 114 questions came from 65 slides. From clear phone photos it cut out 30 of 30 questions and read 27 of 30 highlighted answers, leaving the other three open. The right slide came first for 87 of 89 typed questions and for 71 of 88 that were read from pictures; doubtful ones are marked. That is one course, and it is an estimate, not a promise.
 

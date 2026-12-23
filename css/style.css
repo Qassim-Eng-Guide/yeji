@@ -58,7 +58,7 @@ main{flex:1}
 .hero .stack{grid-auto-flow:column;margin-top:6px}
 .try{margin:clamp(24px,6vw,40px) auto 0;max-width:600px}
 .deck{background:var(--paper);border:1px solid var(--line);box-shadow:var(--lift);padding:clamp(16px,4.6vw,30px) clamp(18px,5vw,34px) clamp(34px,8vw,52px);aspect-ratio:16/7.2;position:relative;border-inline-start:clamp(8px,2.4vw,14px) solid #35607a}
-.deck h3{font-size:clamp(20px,5.4vw,29px);color:#28495d;margin-bottom:.3em}
+.deck h2{font-size:clamp(20px,5.4vw,29px);color:#28495d;margin-bottom:.3em}
 .deck p{font-size:clamp(15px,3.9vw,19px);line-height:1.9}
 .deck small{position:absolute;inset-block-start:10px;inset-inline-end:14px;color:var(--soft);font:500 14px/1.4 var(--head)}
 .deck mark{background:linear-gradient(var(--mark),var(--mark)) no-repeat right center/0 82%;color:inherit}
@@ -83,6 +83,8 @@ main{flex:1}
 .ways .pick{text-decoration:none;align-content:start}.ways .pick span{text-align:start}.ways span[dir=ltr]{justify-self:start}
 @media(min-width:640px){.band .ways{grid-template-columns:repeat(3,1fr)}}
 .thanks{text-align:center;margin-top:14px}
+#install-now{margin-top:14px}
+.devices{list-style:none;margin:16px 0 12px;padding:0;text-align:start}.devices li{padding:12px 0;border-top:1px solid var(--line)}.devices li:last-child{border-bottom:1px solid var(--line)}.devices b{display:block}
 .asked{margin-top:18px;border-top:1px solid var(--line)}
 .more,.asked details{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:14px;font:500 18px/1.5 var(--head);list-style:none}
@@ -229,7 +231,7 @@ dialog{border:0;border-radius:20px;padding:20px 18px;width:min(640px,calc(100% -
 dialog::backdrop{background:rgb(32 36 46/.55)}
 dialog h2{font-size:25px;margin-bottom:10px}
 dialog .stack .link{justify-self:center}
-#help,#pdf,#shelf,dialog#support{width:min(480px,calc(100% - 20px));text-align:center}
+#help,#pdf,#shelf,#install,dialog#support{width:min(480px,calc(100% - 20px));text-align:center}
 .how{display:grid;gap:12px;text-align:start;counter-reset:n;margin:4px 0 14px}
 .how li{counter-increment:n;position:relative;padding-right:46px}
 .how li::before{content:counter(n);position:absolute;right:0;top:0;width:32px;height:32px;border:2px solid var(--rose);border-radius:50%;color:var(--rose);display:grid;place-items:center;font:500 17px/1 var(--head);padding-bottom:3px;background:var(--paper)}

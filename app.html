@@ -10,6 +10,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="يجي؟">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="tool">
@@ -20,11 +21,11 @@
 
 <p class="demo" id="demo" hidden>هذا مثال على مادة مخترعة. <button class="link" id="leave-demo">ابدأ بمادتك</button></p>
 
-<ol class="steps" id="steps" aria-label="الخطوات">
+<nav aria-label="الخطوات"><ol class="steps" id="steps">
   <li><button data-view="slides"><span class="bubble">1</span>السلايدات</button></li>
   <li><button data-view="papers"><span class="bubble">2</span>الاختبارات</button></li>
   <li><button data-view="result"><span class="bubble">3</span>النتيجة</button></li>
-</ol>
+</ol></nav>
 
 <main>
   <section class="view" id="view-slides" hidden>
@@ -37,6 +38,7 @@
     <ul class="files" id="deck-list"></ul>
     <button class="go" id="to-papers" hidden>التالي</button>
     <p class="quiet" id="first-time">أول مرة؟ <button class="link" id="example">شف مثال جاهز</button></p>
+    <p class="quiet" id="as-app" hidden>تبيها مثل التطبيق؟ <button class="link" id="open-install">ركّبها على جهازك</button></p>
     <p class="quiet" id="before" hidden>كنت فاتح مادة قبل شوي وما حفظتها. <button class="link">كمّلها</button></p>
   </section>
 
@@ -104,6 +106,14 @@
   </div>
   <p class="quiet" role="status"></p>
   <button class="link" data-close>رجوع</button></dialog>
+<dialog id="install" aria-labelledby="install-head"><h2 id="install-head">ركّبها على جهازك</h2><p class="quiet">تصير مثل أي تطبيق عندك، وتفتح حتى بدون نت.</p>
+  <button class="go" id="install-now" hidden>ركّبها الحين</button>
+  <ul class="devices" id="devices">
+    <li data-device="iphone"><b>آيفون وآيباد</b>افتحها في Safari واضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية». إذا ما شفت الزر، تلقاه داخل قائمة ⋯</li>
+    <li data-device="android"><b>أندرويد</b>افتحها في Chrome، ومن قائمة ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>
+    <li data-device="desk"><b>كمبيوتر</b>في Chrome أو Edge اضغط علامة التثبيت في شريط العنوان. وفي ماك من Safari، قائمة «ملف» ثم «إضافة إلى Dock».</li>
+  </ul>
+  <p class="quiet">ركّبها قبل ما تحفظ موادك، لأن التطبيق في الآيفون له مكان حفظ لحاله.</p><button class="link" data-close>رجوع</button></dialog>
 <p id="toast" role="status"></p>
 <script src="js/old.js"></script>
 <script type="module" src="js/app.js"></script>

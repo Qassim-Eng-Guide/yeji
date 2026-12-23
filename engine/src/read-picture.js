@@ -22,7 +22,7 @@ export async function readPicture(view, draw, env) {
     if (best.confidence >= 62 && best.words.length > 3) break;
     if (best.confidence >= 36 && best.words.length >= 60) break; // (turned the wrong way, a page of words gives under 10)
     if (turn === 0 && read.words.length < 2) break; // no text to turn
-    if (Date.now() - began > (env.patient ? 45000 : best.confidence < 25 ? 7000 : 25000)) break; // a drawing that takes long and says nothing
+    if (Date.now() - began > (env.patient ? (best.confidence < 36 ? 300000 : 45000) : best.confidence < 25 ? 7000 : 25000)) break; // a drawing that takes long and says nothing (but an exam says something: on a slow device its other directions are waited for)
   }
   // Small print needs a closer look.
   const high = middle(best.words.map((w) => w.high));
