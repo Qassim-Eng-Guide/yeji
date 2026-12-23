@@ -158,6 +158,7 @@ button.slide{border-width:2px}
 .pasted+.pasted{margin-top:14px}
 .clip{background:var(--paper)}
 .clip canvas{width:100%}
+.gauge{display:block;height:0}
 .pasted .clip{padding:12px 12px 11px;box-shadow:var(--lift);border:1px solid var(--line)}
 .typed{font-size:17px;line-height:1.8;overflow-wrap:anywhere}
 .typed strong{font-weight:600}

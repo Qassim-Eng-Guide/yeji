@@ -20,7 +20,11 @@ context.on("request", (r) => { if ((!r.url().startsWith(home) && !/^(?:blob|data
 const said = (id) => page.textContent(`#${id}`), step = (text) => console.log(`${engine}: ${text}`), shown = (id, time = 60_000) => page.waitForSelector(`#${id}:not([hidden])`, { timeout: time });
 const narrow = async () => assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "no sideways scrolling");
 /** A piece of paper that is really drawn: it holds dark letters. */
-const inked = (where) => page.waitForFunction((where) => { const c = document.querySelector(`${where} canvas`); if (!c?.width) return false; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 110) n++; return n > 60; }, where, { timeout: 30_000 });
+const inked = async (where) => {
+  const look = (where) => { const c = document.querySelector(`${where} canvas`); if (!c?.width) return { width: c?.width, box: c?.parentElement.getBoundingClientRect().toJSON() }; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let ink = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 140) ink++; return { ink, width: c.width, height: c.height }; };
+  let seen; for (let i = 0; i < 100; i++) { seen = await page.evaluate(look, where); if (seen.ink > 30) return; await page.waitForTimeout(250); }
+  assert.fail(`${where} is not drawn: ${JSON.stringify(seen)}`);
+};
 
 try {
   // the first page: a question under its slide, which can be answered

@@ -58,12 +58,12 @@ export function plan(cut, width, { only = null, size = 17, answer = true } = {})
 const open = async (bytes) => createImageBitmap(new Blob([bytes], { type: "image/jpeg" })); // decoded each time it is needed: phones have little memory for pictures
 let line = Promise.resolve();
 
-const sizes = new ResizeObserver((list) => { for (const { target } of list) target.clip?.lay(); });
+const sizes = new ResizeObserver((list) => { for (const { target } of list) target.box.clip.lay(); }); // of a line without height: what is laid out must not change what is measured
 const near = new IntersectionObserver((list) => { for (const { target, isIntersecting } of list) target.clip?.seen(isIntersecting); }, { rootMargin: "900px" });
 
 /** An element that shows a cut, or a part of it. `bare` leaves out what gives the answer away; `reveal()` brings it back. */
 export function clip(cut, { only = null, bare = false, answer = true, size, label = "", tag = "div", ...rest } = {}) {
-  const canvas = el("canvas", { role: "img", ariaLabel: label }), box = el(tag, { ...rest, className: `clip ${rest.className || ""}`.trim() }, canvas); let laid = null, wide = 0, close = false, hidden = bare;
+  const canvas = el("canvas", { role: "img", ariaLabel: label }), gauge = el("i", { className: "gauge" }), box = el(tag, { ...rest, className: `clip ${rest.className || ""}`.trim() }, gauge, canvas); let laid = null, wide = 0, close = false, hidden = bare;
   const draw = () => {
     const mine = laid; line = line.then(async () => {
       if (mine !== laid || !close || !box.isConnected) return;
@@ -73,10 +73,10 @@ export function clip(cut, { only = null, bare = false, answer = true, size, labe
     }).catch(() => {});
   };
   box.clip = {
-    lay() { const w = Math.floor(box.clientWidth - parseFloat(getComputedStyle(box).paddingInlineStart) * 2); if (w < 40 || w === wide) return; wide = w; laid = plan(cut, w, { only, answer: answer || !hidden, size: size || (innerWidth < 560 ? 17 : 19) }); canvas.style.height = `${laid.h}px`; if (close) draw(); },
+    lay() { const w = Math.floor(gauge.clientWidth); if (w < 40 || w === wide) return; wide = w; laid = plan(cut, w, { only, answer: answer || !hidden, size: size || (innerWidth < 560 ? 17 : 19) }); canvas.style.height = `${laid.h}px`; if (close) draw(); },
     seen(on) { close = on; if (on) draw(); else { canvas.width = canvas.height = 0; } },
   };
   box.reveal = () => { hidden = false; answer = true; wide = 0; box.clip.lay(); };
-  sizes.observe(box); near.observe(box);
+  gauge.box = box; sizes.observe(gauge); near.observe(box);
   return box;
 }
