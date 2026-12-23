@@ -106,6 +106,16 @@ test("a photographed exam: numbers that go up, and options that belong to them",
   assert.deepEqual(questions.map((q) => q.n), [1, 2, 3, 4, 5, 6, 7]); assert.deepEqual(questions.map((q) => q.options.length), [4, 4, 4, 4, 4, 4, 4]);
   assert.equal(bare(questions[5].options[1].text), "اكتفيت"); assert.equal(bare(questions[4].options[3].text), "تحميصداكن"); // (the last option stands on a line of its own)
 });
+/** A photographed page of these lines, from the top down; "|" is a wide space, as between options that stand beside each other. */
+const photographed = (...lines) => [{ number: 1, view: { width: 612, height: 828, lines: lines.map((line, i) => { let x = 560; const y = 90 + 26 * i, words = []; for (const part of line.split(" ")) { if (part === "|") { x -= 60; continue; } const w = 6.2 * part.length; words.push([part, x - w, y - 12, x, y + 3]); x -= w + 5; } return { words, y, high: 17 }; }) } }];
+const readings = (...lines) => questionsIn(photographed(...lines)).questions.map((q) => [q.text, q.options.map((o) => o.text)]);
+test("the head of a paper and the ornament at its end are no questions", () => {
+  const asked = ["1- أول ميناء صدّر القهوة إلى العالم هو:", "أ- المخا | ب- جدة | ج- عدن | د- ينبع", "2- هز الفنجال عند شرب القهوة السعودية يعني:", "أ- زدني | ب- اكتفيت | ج- القهوة باردة | د- أضف الهيل"], want = [["أول ميناء صدّر القهوة إلى العالم هو:", ["المخا", "جدة", "عدن", "ينبع"]], ["هز الفنجال عند شرب القهوة السعودية يعني:", ["زدني", "اكتفيت", "القهوة باردة", "أضف الهيل"]]];
+  assert.deepEqual(readings("جامعة البن | كلية الضيافة | قسم القهوة", "الاختبار النهائي الفصل الدراسي الأول | اسم الطالب: | الرقم الجامعي:", ...asked, "ܓܟܘ ܀ ܓܟܘ", "انتهت الأسئلة مع تمنياتي بالتوفيق"), want); assert.deepEqual(readings(...asked, "سصثق صسثق"), want);
+});
+test("an option is not lost with its letter", () => {
+  assert.deepEqual(readings("1- عدد فناجيل الضيف في العادة:", "أ- واحد", "ثلاثة", "ج- سبعة", "د- عشرة", "2- تُمسك الدلة باليد:", "أ- اليمنى | ب- اليسرى")[0], ["عدد فناجيل الضيف في العادة:", ["واحد", "ثلاثة", "سبعة", "عشرة"]]);
+});
 test("what is wrapped under an option belongs to it", () => {
   const cells = [{ x0: 300, x1: 400 }, { x0: 150, x1: 250 }], way = { rtl: true, size: 12, end: 40 };
   assert.equal(ownerOf({ x0: 200, x1: 249, first: 30 }, cells, way), 1); // under the second one

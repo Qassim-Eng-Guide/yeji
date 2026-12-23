@@ -41,9 +41,9 @@ function pixels(bytes) {
 /** Lines of ink that no word covers: Tesseract now and then drops a whole line of a crowded page. */
 function missed(image, words) {
   const bytes = image.file, { w, h, at } = pixels(bytes), C = 8, cw = Math.floor(w / C), ch = Math.floor(h / C), ink = new Uint8Array(cw * ch);
-  let all = 0;
-  for (let y = 0; y < ch * C; y++) for (let x = 0, p = at + y * w; x < cw * C; x++, p++) if (bytes[p] < 128) { ink[((y / C) | 0) * cw + ((x / C) | 0)]++; all++; }
-  for (const b of words) for (let y = Math.max(0, ((b.y0 - 5) / C) | 0); y <= Math.min(ch - 1, ((b.y1 + 5) / C) | 0); y++) ink.fill(0, y * cw + Math.max(0, ((b.x0 - 6) / C) | 0), y * cw + Math.min(cw, (((b.x1 + 6) / C) | 0) + 1));
+  let own = 0; // the ink of the words that were read: the table around a sheet is dark too, and says nothing
+  for (let y = 0; y < ch * C; y++) for (let x = 0, p = at + y * w; x < cw * C; x++, p++) if (bytes[p] < 128) ink[((y / C) | 0) * cw + ((x / C) | 0)]++;
+  for (const b of words) for (let y = Math.max(0, ((b.y0 - 5) / C) | 0); y <= Math.min(ch - 1, ((b.y1 + 5) / C) | 0); y++) for (let k = y * cw + Math.max(0, ((b.x0 - 6) / C) | 0), end = y * cw + Math.min(cw, (((b.x1 + 6) / C) | 0) + 1); k < end; k++) { own += ink[k]; ink[k] = 0; }
   const high = middle(words.map((b) => b.high)) || 34, seen = new Uint8Array(ink.length), out = [];
   for (let start = 0; start < ink.length; start++) {
     if (ink[start] < 5 || seen[start]) continue;
@@ -57,9 +57,9 @@ function missed(image, words) {
       for (let j = -1; j <= 1; j++) for (let i = -4; i <= 4; i++) { const nx = x + i, ny = y + j, k = ny * cw + nx; if (nx >= 0 && ny >= 0 && nx < cw && ny < ch && ink[k] >= 5 && !seen[k]) { seen[k] = 1; todo.push(k); } }
     }
     const wide = (x1 - x0 + 1) * C, tall = (y1 - y0 + 1) * C, full = dark / (wide * tall);
-    if (wide > 5 * high && tall > 0.7 * high && tall < 3.6 * high && full > 0.03 && full < 0.42) out.push({ bbox: { x0: x0 * C, x1: (x1 + 1) * C, y0: y0 * C, y1: (y1 + 1) * C }, dark });
+    if (wide > 1.7 * high && tall > 0.7 * high && tall < 3.6 * high && full > 0.03 && full < 0.42) out.push({ bbox: { x0: x0 * C, x1: (x1 + 1) * C, y0: y0 * C, y1: (y1 + 1) * C }, dark });
   }
-  return out.reduce((n, b) => n + b.dark, 0) > 0.008 * all ? out : [];
+  return out.reduce((n, b) => n + b.dark, 0) > 0.004 * own ? out : [];
 }
 
 /** One line of a picture, with a white margin. */

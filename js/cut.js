@@ -1,6 +1,6 @@
 // Cuts every question out of its exam paper, as it was printed, so that it can be pasted under its slide.
 
-const WEIGHT = [0, 6, 0.4]; // paper, ink and highlighter
+const WEIGHT = [0, 6, 0.4]; // paper, ink, and highlighter or pen
 const loadEngine = () => import("../engine/src/env-browser.js"), STEM = -1, ANSWER = -2;
 const overlap = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] || 0;
@@ -14,7 +14,7 @@ class Page {
     Object.assign(this, { w: width, h: height, H: high, photo, colour: picture(colour, width, height), pixels: colour, bare: bare && picture(bare, width, height) });
     this.ink = new Uint8Array(width * height); const from = bare || colour;
     for (let i = 0, k = 0; k < this.ink.length; k++, i += 4) if (from[i] * 77 + from[i + 1] * 150 + from[i + 2] * 29 < 150 * 256) this.ink[k] = 1;
-    if (bare) for (let k = 0, i = 0; k < this.ink.length; k++, i += 4) if (!this.ink[k] && Math.abs(bare[i] - colour[i]) + Math.abs(bare[i + 1] - colour[i + 1]) + Math.abs(bare[i + 2] - colour[i + 2]) > 90) this.ink[k] = 2; // highlighter: no ink, though not to be cut through without need
+    if (bare) for (let k = 0, i = 0; k < this.ink.length; k++, i += 4) if (!this.ink[k] && Math.abs(bare[i] - colour[i]) + Math.abs(bare[i + 1] - colour[i + 1]) + Math.abs(bare[i + 2] - colour[i + 2]) > 90) this.ink[k] = 2; // highlighter or pen: no ink, though not to be cut through without need
     this.lines = lines.map((l) => ({ ...l, c: (l.y0 + l.y1) / 2 })); this.edges = new Map();
   }
   close() { this.colour.width = this.colour.height = 0; if (this.bare) this.bare.width = this.bare.height = 0; }
@@ -46,6 +46,8 @@ class Page {
     const path = new Uint16Array(cols); for (let x = cols - 1; x >= 0; x--) { path[x] = from + r; r += back[x * rows + r]; }
     const edge = { path, least: Math.min(...path), most: Math.max(...path) }; this.edges.set(key, edge); return edge;
   }
+  /** Has someone marked this place, with a highlighter or a pen? */
+  marked(x0, x1, y0, y1) { let n = 0; for (let y = Math.max(0, y0 | 0); y < Math.min(this.h, y1); y++) for (let k = y * this.w + Math.max(0, x0 | 0), end = y * this.w + Math.min(this.w, x1 | 0); k < end; k++) if (this.ink[k] === 2) n++; return n > 0.1 * this.H * this.H; }
   /** A straight edge, where there is nothing to go around. */
   flat(y) { y = Math.max(0, Math.min(this.h, Math.round(y))); return { path: new Uint16Array(this.w >> 1).fill(y), least: y, most: y }; }
   /** How far the ink of these rows reaches beyond a line: numbers in the margin are now and then not read. */
@@ -161,7 +163,7 @@ export async function cut(source, plan, count, { signal, onCut, rtl = true } = {
       if (doc) { const page = await doc.getPage(p.number); drawn = await doc.sound(paint(page, scale, turn)); page.cleanup(); } else drawn = image.paint((scale * p.width) / (turn % 180 ? image.height : image.width), turn);
       const lines = p.lines.map((l) => ({ ...l, x0: up(l.x0), y0: up(l.y0), x1: up(l.x1), y1: up(l.y1), base: up(l.base), words: l.words?.map((w) => [up(w[0]), up(w[1]), up(w[2]), up(w[3]), w[4], w[5]]) }));
       const places = lines.flatMap((l) => (l.q < 0 ? [] : l.words ? l.words.filter((w) => w[4] >= 0).map((w) => ({ q: l.q, k: w[4], vague: w[5], box: w.slice(0, 4) })) : l.k >= 0 ? [{ q: l.q, k: l.k, box: [l.x0, l.y0, l.x1, l.y1] }] : []));
-      const seen = await scan(drawn, { photo: !!p.view, tilt: p.view?.tilt || null, places: places.map((s) => s.box) }), page = new Page(seen, lines, up(high), !!p.view);
+      const seen = await scan(drawn, { photo: !!p.view, tilt: p.view?.tilt || null, places: places.map((s) => s.box), lines: lines.map((l) => [l.x0, l.y0, l.x1, l.y1]) }), page = new Page(seen, lines, up(high), !!p.view);
       places.forEach((s, i) => { s.mark = seen.marks[i]; if (!p.view) s.tint = page.tinted(s.box); }); for (const s of places) if (s.tint > 0.45 && !places.some((o) => o.q === s.q && o.k !== s.k && o.tint > 0.2)) page.blacken(s.box);
       for (const q of new Set(lines.filter((l) => l.q >= 0).map((l) => l.q))) {
         for (const piece of pieces(page, page.lines.filter((l) => l.q === q))) {
@@ -169,7 +171,7 @@ export async function cut(source, plan, count, { signal, onCut, rtl = true } = {
           const shape = new Path2D(), from = Math.max(0, inner.x0 >> 1), to = Math.min(piece.top.path.length - 1, inner.x1 >> 1); // along the two paths of the scissors
           for (let x = from; x <= to; x++) shape.lineTo(2 * x - strip.x0, piece.top.path[x] - top); for (let x = to; x >= from; x--) shape.lineTo(2 * x - strip.x0, piece.bottom.path[x] - top); shape.closePath();
           const take = (from) => { const s = sheet(w, h); s.ctx.clip(shape); s.ctx.drawImage(from, strip.x0, top, w, h, 0, 0, w, h); return s.canvas; };
-          const part = { w, h, high: up(high), whole: piece.whole, colour: take(page.colour), bare: page.bare && take(page.bare), spots: places.filter((s) => s.q === q), rows: piece.rows.map((l) => ({ figure: !!l.figure, y0: Math.max(0, l.ink0 - top), y1: Math.min(h, l.ink1 - top), base: (l.figure ? l.ink1 : l.base) - top, k: l.k ?? STEM, words: l.figure ? [[l.x0 - strip.x0, l.x1 - strip.x0, null]] : l.words.map((b) => [b.x0 - strip.x0, b.x1 - strip.x0, b.k]) })) };
+          const part = { w, h, high: up(high), whole: piece.whole, colour: take(page.colour), bare: page.bare && take(page.bare), marked: page.bare && page.marked(strip.x0, strip.x1, top, bottom), spots: places.filter((s) => s.q === q), rows: piece.rows.map((l) => ({ figure: !!l.figure, y0: Math.max(0, l.ink0 - top), y1: Math.min(h, l.ink1 - top), base: (l.figure ? l.ink1 : l.base) - top, k: l.k ?? STEM, words: l.figure ? [[l.x0 - strip.x0, l.x1 - strip.x0, null]] : l.words.map((b) => [b.x0 - strip.x0, b.x1 - strip.x0, b.k]) })) };
           parts[q].push(part);
         }
         if (last.get(q) === p && parts[q].length) { out[q] = await join(parts[q], rtl); parts[q] = []; }
@@ -183,7 +185,7 @@ export async function cut(source, plan, count, { signal, onCut, rtl = true } = {
 
 /** Pieces of one question, under one another, as one picture. */
 async function join(parts, rtl) {
-  const spots = parts.flatMap((p) => p.spots), w = Math.round(Math.max(...parts.map((p) => p.w))), h = Math.round(parts.reduce((n, p) => n + p.h, 0)), whole = sheet(w, h), hidden = parts.some((p) => p.bare) && spots.some((s) => s.mark > 0.05 || s.tint > 0.2) ? sheet(w, h) : null, lines = []; let y = 0;
+  const spots = parts.flatMap((p) => p.spots), w = Math.round(Math.max(...parts.map((p) => p.w))), h = Math.round(parts.reduce((n, p) => n + p.h, 0)), whole = sheet(w, h), hidden = parts.some((p) => p.marked) || (parts.some((p) => p.bare) && spots.some((s) => s.mark > 0.05 || s.tint > 0.2)) ? sheet(w, h) : null, lines = []; let y = 0;
   for (const p of parts) {
     const x = rtl ? w - p.w : 0; whole.ctx.drawImage(p.colour, x, y); hidden?.ctx.drawImage(p.bare || p.colour, x, y);
     for (const l of p.rows) lines.push({ ...(l.figure && { figure: true }), y0: Math.round(y + l.y0), y1: Math.round(y + l.y1), base: Math.round(y + l.base), k: l.k, words: l.words.map(([a, b, k]) => [Math.round(x + a), Math.round(x + b), k ?? null]) });
@@ -191,7 +193,8 @@ async function join(parts, rtl) {
   }
   // Which option is highlighted, or printed in a colour of its own?
   const of = (what) => { const all = new Map(); for (const s of new Set(spots)) { const area = (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), a = all.get(s.k) || [0, 0]; a[0] += (s[what] || 0) * area; a[1] += area; all.set(s.k, a); } return [...all].map(([k, [sum, n]]) => ({ k, v: n ? sum / n : 0 })).sort((a, b) => b.v - a.v); };
-  const alone = (list, least, ratio) => (list.length > 1 && list[0].v > least && list[0].v > ratio * list[1].v ? list[0].k : -1), marked = alone(of("mark"), 0.3, 2), found = marked >= 0 ? marked : alone(of("tint"), 0.45, 3), right = spots.some((s) => s.k === found && s.vague) ? -1 : found, answer = lines.find((l) => l.k === ANSWER || (l.words.length && l.words.every((w) => w[2] === ANSWER)));
+  const size = (list) => list.reduce((n, s) => n + (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), 0), covered = (k) => { const own = spots.filter((s) => s.k === k); return size(own.filter((s) => s.mark > 0.35)) / (size(own) || 1); }; // (an option of which only some words are marked is two that were read as one)
+  const alone = (list, least, ratio) => (list.length > 1 && list[0].v > least && list[0].v > ratio * list[1].v ? list[0].k : -1), marked = alone(of("mark"), 0.3, 2), found = marked >= 0 ? (covered(marked) > 0.85 ? marked : -1) : alone(of("tint"), 0.45, 3), right = spots.some((s) => s.k === found && s.vague) ? -1 : found, answer = lines.find((l) => l.k === ANSWER || (l.words.length && l.words.every((w) => w[2] === ANSWER)));
   const result = { w, h, high: Math.round(parts[0].high), rtl, right, hide: answer ? answer.y0 : 0, whole: parts.some((p) => p.whole), lines, jpeg: await jpeg(whole.canvas, 0.8), bare: null };
   if (hidden) result.bare = await jpeg(hidden.canvas, 0.8);
   for (const c of [whole, hidden]) if (c) c.canvas.width = c.canvas.height = 0;

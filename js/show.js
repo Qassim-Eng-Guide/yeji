@@ -39,5 +39,7 @@ export function questionView(q, { answer = true, ...rest } = {}) {
   if (answer && q.right < 0 && q.answer) box.append(el("p", { className: "on" }, el("span", {}, q.answer)));
   return box;
 }
+/** The one place where the tool asks for something, once it has been of use. */
+export const thanks = () => { const button = el("button", { className: "link" }, "ادعمها"); button.dataset.support = ""; return el("p", { className: "quiet thanks" }, "فادتك الأداة؟ ", button); };
 let timer;
 export function toast(text) { const t = document.getElementById("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(timer); timer = setTimeout(() => t.classList.remove("on"), 3200); }

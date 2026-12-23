@@ -1,14 +1,14 @@
 {
   "name": "yeji",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Every past exam question, cut out of its paper and laid under the slide it came from. Then test yourself. Arabic first, runs in the browser, nothing is uploaded.",
   "type": "module",
   "license": "MIT",
   "author": "Mansour (https://x.com/mansouer_)",
-  "homepage": "https://qassim-eng-guide.github.io/yeji/",
-  "repository": "github:Qassim-Eng-Guide/yeji",
-  "bugs": "https://github.com/Qassim-Eng-Guide/yeji/issues",
+  "homepage": "https://mansouer-dev.github.io/yeji/",
+  "repository": "github:mansouer-dev/yeji",
+  "bugs": "https://github.com/mansouer-dev/yeji/issues",
   "engines": {
     "node": ">=20.16"
   },

@@ -71,7 +71,8 @@ export function understand(doc) {
   for (const { kind, pages } of groups) {
     const { text, places } = written(pages), where = new Map(), list = questionsOf(text, where), first = questions.length;
     if (kind) { // a photo: its numbers cannot be trusted, so the whole page is weighed
-      photo = true; const seen = questionsIn(pages), usual = [...seen.questions.map((q) => q.options.length)].sort((a, b) => a - b)[seen.questions.length >> 1] || 0;
+      photo = true; let seen = { questions: [], lines: [] }; try { seen = questionsIn(pages); } catch (error) { console.warn(error); } // (their text is still there)
+      const usual = [...seen.questions.map((q) => q.options.length)].sort((a, b) => a - b)[seen.questions.length >> 1] || 0;
       if (seen.questions.length >= Math.max(1, 0.5 * list.length)) {
         seen.questions.forEach((q, i) => {
           const size = Math.max(q.options.length ? usual : 0, ...q.options.map((o) => o.k + 1)), options = Array.from({ length: Math.min(6, size) }, (_, k) => q.options.find((o) => o.k === k)?.text || "؟");

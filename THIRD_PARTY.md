@@ -2,7 +2,7 @@
 
 | Part | Where | Licence |
 |-|-|-|
-| The file reader of [naqi](https://github.com/Qassim-Eng-Guide/naqi), with the changes described below | `engine/src` | MIT |
+| The file reader of [naqi](https://github.com/mansouer-dev/naqi), with the changes described below | `engine/src` | MIT |
 | [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438, minified, with the changes that naqi describes | `engine/vendor/pdfjs` | Apache-2.0 |
 | Character maps, standard fonts and image decoders shipped with pdf.js | `engine/vendor/pdfjs/cmaps`, `standard_fonts`, `wasm` | see the licence files in each folder |
 | [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 and its WebAssembly build of [Tesseract](https://github.com/tesseract-ocr/tesseract), with the change that naqi describes | `engine/vendor/tesseract` | Apache-2.0 |

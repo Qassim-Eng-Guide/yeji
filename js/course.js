@@ -11,7 +11,7 @@ const files = () => import("./files.js"); export const warm = () => Promise.all(
 const id = () => `${Date.now().toString(36)}${(last++).toString(36)}`;
 const blank = () => ({ id: id(), name: "", decks: [], papers: [], picks: {}, done: {}, missed: {}, kept: false });
 /** `course` is what was brought (`kept` when the reader saved it), `named` whether it is on the device, under its name in the address; `base` the slides made ready, `result` the outcome, `shelf` the saved courses with the latest first, `before` what this tab was busy with and nobody saved. */
-export const state = { course: blank(), named: false, base: null, result: null, demo: false, shelf: [], before: "", say: "", trouble: "" };
+export const state = { course: blank(), named: false, base: null, result: null, demo: false, shelf: [], before: "", say: "", trouble: "", working: false };
 /** Heard by the page: "files" when a list changed, "tick" while a file is read, "say" while questions are tied, "result", "shelf" and "toast". */
 export const news = new EventTarget();
 const tell = (type, detail) => news.dispatchEvent(Object.assign(new Event(type), { detail }));
@@ -186,8 +186,12 @@ export function lost(slide) { slide.deck.file = null; tell("files"); refresh(); 
 const breathe = () => new Promise((next) => setTimeout(next)), saying = (text, trouble = "") => { state.say = text; state.trouble = trouble; tell("say"); };
 export const waiting = () => [...state.course.decks, ...state.course.papers].filter((f) => f.reading);
 export async function refresh() {
-  const mine = ++turn, { course } = state, decks = course.decks.filter((d) => d.doc && !d.reading), papers = course.papers.filter((p) => p.questions?.length && !p.reading);
-  save(); if (!decks.length || !papers.length) { state.result = null; saying(""); return tell("result"); }
+  const mine = ++turn; state.working = true; try { await work(mine); } finally { if (mine === turn && state.working) { state.working = false; tell("result"); } }
+}
+/** From what was read to a result; a newer turn stops an older one. */
+async function work(mine) {
+  const { course } = state, decks = course.decks.filter((d) => d.doc && !d.reading), papers = course.papers.filter((p) => p.questions?.length && !p.reading);
+  save(); if (!decks.length || !papers.length) { state.result = null; return saying(""); }
   const key = decks.map((d) => `${d.id}${d.file ? "+" : ""}`).join();
   if (state.base?.key !== key) {
     saying("أرتب السلايدات"); await breathe();
@@ -195,16 +199,21 @@ export async function refresh() {
     for (const s of slides) { s.deck = decks[s.file]; s.key = `${s.deck.id}:${s.page}`; } state.base?.pictures?.close(); state.base = { key, decks, slides, units, ready: prepare(list, slides), links: new Map(), pictures: Pictures ? new Pictures(decks) : null };
   }
   const { base } = state, place = new Map(base.slides.map((s) => [keyOf(s), s.id])), asks = [], all = papers.reduce((n, p) => n + p.questions.length, 0); let pause = performance.now();
-  for (const paper of papers) for (const q of paper.questions) {
-    const text = `${q.text}|${q.answer || q.options.join()}`; let found = base.links.get(text); if (!found) { found = link(base.ready, q); base.links.set(text, found); }
-    const name = `${paper.id}|${q.text.slice(0, 90)}`, pick = course.picks[name], slide = pick === "none" ? -1 : place.get(pick) ?? (found.found ? found.list[0].id : -1);
-    asks.push({ ...q, cut: q.cut === undefined ? null : paper.cuts?.[q.cut] || null, paper, name, from: paper.name, list: found.list, sure: found.sure, pick, slide });
-    if (performance.now() - pause > 60) { saying(`أربط الأسئلة بسلايداتها: ${asks.length} من ${all}`); await breathe(); if (mine !== turn) return; pause = performance.now(); }
+  for (const paper of papers) {
+    const links = []; for (const q of paper.questions) {
+      const text = `${q.text}|${q.answer || q.options.join()}`; let found = base.links.get(text); if (!found) { found = link(base.ready, q); base.links.set(text, found); } links.push(found);
+      if (performance.now() - pause > 60) { saying(`أربط الأسئلة بسلايداتها: ${asks.length + links.length} من ${all}`); await breathe(); if (mine !== turn) return; pause = performance.now(); }
+    }
+    const ours = links.filter((l) => l.found).length >= 0.4 * links.length; // most of it is of this course, so the rest is too: the best slide is shown, to be confirmed
+    paper.questions.forEach((q, i) => {
+      const found = links[i], name = `${paper.id}|${q.text.slice(0, 90)}`, pick = course.picks[name], slide = pick === "none" ? -1 : place.get(pick) ?? (found.found || (ours && found.maybe) ? found.list[0].id : -1);
+      asks.push({ ...q, cut: q.cut === undefined ? null : paper.cuts?.[q.cut] || null, paper, name, from: paper.name, list: found.list, sure: found.sure, pick, slide });
+    });
   }
   const lists = papers.map((p) => asks.filter((a) => a.paper === p && a.slide >= 0).map((a) => a.slide)), hits = lists.flat();
-  if (!hits.length) { state.result = null; saying("", "ما لقيت لأي سؤال سلايد. تأكد إن السلايدات والاختبارات لنفس المادة."); return tell("result"); }
+  if (!hits.length) { state.result = null; return saying("", "ما لقيت لأي سؤال سلايد. تأكد إن السلايدات والاختبارات لنفس المادة."); }
   const ranked = order(base.slides, hits), test = selfTest(base.slides, lists); if (mine !== turn) return;
-  state.result = { asks, papers, ranked, test, asked: ranked.filter((r) => r.asked).length, lost: asks.length - hits.length }; saying(""); tell("result");
+  state.result = { asks, papers, ranked, test, asked: ranked.filter((r) => r.asked).length, lost: asks.length - hits.length }; saying("");
 }
 
 export const cardsOf = (slideId) => merge(state.result.asks.filter((a) => a.slide === slideId));

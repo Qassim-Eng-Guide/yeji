@@ -17,7 +17,13 @@ export function prepare(image, paper = false) {
   for (let t = 200; t < 256; t++) bright += tones[t];
   if (bright > 0.6 * plain.length) flipBadges(plain, width, height);
   let grey = plain;
-  if (paper) { const light = lightOf(data, width, height, wiped); for (let y = 0; y < height; y++) light(y, (x, r, g, b) => { const k = y * width + x; plain[k] = CURVE[Math.min(511, ((plain[k] * 250) / (0.3 * r + 0.59 * g + 0.11 * b)) | 0)]; }); } else {
+  if (paper) {
+    const light = lightOf(data, width, height, wiped), ink = new Uint8Array(plain.length), on = markerOn(wiped, "wipe");
+    for (let y = 0; y < height; y++) light(y, (x, r, g, b) => {
+      const k = y * width + x, v = (plain[k] = even(plain[k], 0.3 * r + 0.59 * g + 0.11 * b)); if (v < 195 && !on(x, y)) ink[k] = inkOf(even(data[4 * k], r), even(data[4 * k + 1], g), even(data[4 * k + 2], b));
+    });
+    penOf(ink, width, height)?.forEach((k) => { plain[k] = 255; }); sharpen(plain, width, height);
+  } else {
     ({ grey } = level(plain, width, height));
     if (bright <= 0.6 * plain.length) flipBadges(grey, width, height);
   }
@@ -29,20 +35,23 @@ export function prepare(image, paper = false) {
 
 /**
  * The same page for people to look at, as a scanner would give it: white paper, level lines, every colour kept.
- * `bare` is the page without its highlighter, for who wants to be asked before seeing the answer, and `marks` tells how
- * much of each of the `places` [x0, y0, x1, y1] is highlighted. A page that was not photographed keeps its light as it is.
+ * `bare` is the page without its highlighter and without rings and ticks of a coloured pen, for who wants to be asked before
+ * seeing the answer, and `marks` tells how much of each of the `places` [x0, y0, x1, y1] is highlighted. A page that was
+ * not photographed keeps its light as it is; there `lines` tells where its text stands.
  * @returns {{colour:Uint8ClampedArray, bare:Uint8ClampedArray|null, marks:number[]}} RGBA pixels
  */
-export function sheet({ data, width: w, height: h }, { photo = true, tilt = null, places = [] } = {}) {
+export function sheet({ data, width: w, height: h }, { photo = true, tilt = null, places = [], lines = null } = {}) {
   const plain = new Uint8Array(w * h); for (let i = 0, j = 0; j < plain.length; i += 4, j++) plain[j] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
-  const wiped = wipeMarker(data, plain, w, h), on = wiped ? (x, y) => wiped.full[((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)] : () => 0;
+  const wiped = wipeMarker(data, plain, w, h), on = markerOn(wiped, "full");
   const light = photo && lightOf(data, w, h, wiped);
   const colour = photo ? new Uint8ClampedArray(data.length) : data;
   if (photo) for (let y = 0; y < h; y++) light(y, (x, r, g, b) => {
-    const k = y * w + x, i = 4 * k; colour[i] = CURVE[Math.min(511, ((data[i] * 250) / r) | 0)]; colour[i + 1] = CURVE[Math.min(511, ((data[i + 1] * 250) / g) | 0)]; colour[i + 2] = CURVE[Math.min(511, ((data[i + 2] * 250) / b) | 0)]; colour[i + 3] = 255;
-    plain[k] = CURVE[Math.min(511, ((plain[k] * 250) / (0.3 * r + 0.59 * g + 0.11 * b)) | 0)];
+    const k = y * w + x, i = 4 * k; colour[i] = even(data[i], r); colour[i + 1] = even(data[i + 1], g); colour[i + 2] = even(data[i + 2], b); colour[i + 3] = 255;
+    plain[k] = even(plain[k], 0.3 * r + 0.59 * g + 0.11 * b);
   });
   let bare = null; if (wiped) { bare = colour.slice(); for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) if (wiped.wipe[((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)]) bare[4 * k] = bare[4 * k + 1] = bare[4 * k + 2] = plain[k]; }
+  const ink = new Uint8Array(w * h), wide = markerOn(wiped, "wipe"); for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) if (!wide(x, y)) ink[k] = inkOf(colour[4 * k], colour[4 * k + 1], colour[4 * k + 2]);
+  const pen = penOf(ink, w, h, photo ? null : lines); if (pen) { bare ??= colour.slice(); for (const k of pen) bare[4 * k] = bare[4 * k + 1] = bare[4 * k + 2] = 255; }
   const shift = tilt ? shiftOf(tilt, w, h) : () => 0, level = (pixels) => (tilt && pixels ? straighten(pixels, w, h, tilt, 4) : pixels), seen = [level(colour), level(bare)];
   if (photo) { // the frame around the page is no part of any question
     const from = seen[1] || seen[0], grey = new Uint8Array(w * h); for (let i = 0, j = 0; j < grey.length; i += 4, j++) grey[j] = (from[i] * 77 + from[i + 1] * 150 + from[i + 2] * 29) >> 8;
@@ -57,7 +66,7 @@ export function sheet({ data, width: w, height: h }, { photo = true, tilt = null
 
 /** How bright the paper is in each part of a photo, and of which tint. Where a part is all dark or all marked, it is taken from the parts around it. */
 function lightOf(data, w, h, wiped) {
-  const on = wiped ? (x, y) => wiped.full[((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)] : () => 0;
+  const on = markerOn(wiped, "full");
   const S = Math.max(24, Math.round(Math.max(w, h) / 48)), tx = Math.ceil(w / S), ty = Math.ceil(h / S);
   const around = (list, t, r, pick) => { const near = []; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = (t % tx) + i, y = ((t / tx) | 0) + j; if (x >= 0 && y >= 0 && x < tx && y < ty) near.push(list[y * tx + x]); } return pick(near.sort((p, q) => p - q)); };
   const grounds = [0, 1, 2].map((c) => {
@@ -79,7 +88,85 @@ function lightOf(data, w, h, wiped) {
     }
   };
 }
-const CURVE = Uint8ClampedArray.from({ length: 512 }, (_, v) => ((v - 34) * 255) / 200); // (ink to black, paper to white)
+const CURVE = Uint8ClampedArray.from({ length: 512 }, (_, v) => ((v - 34) * 255) / 200), even = (v, light) => CURVE[Math.min(511, ((v * 250) / light) | 0)]; // (ink to black, paper to white)
+const markerOn = (wiped, which) => (wiped ? (x, y) => wiped[which][((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)] : () => 0);
+
+/** A photo that went through a chat is small and soft. Its letters are made crisp again before they are read; the grain of paper and table (up to `quiet`) is not. */
+function sharpen(grey, w, h, amount = 1.2, quiet = 12) {
+  let soft = grey; for (let k = 0; k < 2; k++) soft = smooth(smooth(soft, h, w, w, 1), w, h, 1, w); // two boxes after one another are nearly a bell
+  for (let k = 0; k < grey.length; k++) { const d = grey[k] - soft[k]; if (d <= quiet && d >= -quiet) continue; const v = grey[k] + amount * (d > 0 ? d - quiet : d + quiet); grey[k] = v < 0 ? 0 : v > 255 ? 255 : v; }
+}
+/** Every pixel becomes the mean of the seven around it, along a row or a column. */
+function smooth(grey, across, along, next, step) {
+  const out = new Uint8Array(grey.length), R = 3;
+  for (let a = 0; a < across; a++) {
+    const from = a * next, at = (i) => grey[from + step * (i < 0 ? 0 : i >= along ? along - 1 : i)]; let sum = 0; for (let i = -R; i <= R; i++) sum += at(i);
+    for (let i = 0, k = from; i < along; i++, k += step) { out[k] = (sum + R) / (2 * R + 1); sum += at(i + R + 1) - at(i - R); }
+  }
+  return out;
+}
+
+const PEN = 1, BLACK = 2;
+/** What a pixel of an evenly lit page is: ink of a coloured pen or of a coloured print, black ink, or neither. */
+function inkOf(r, g, b) {
+  const most = r > g ? (r > b ? r : b) : g > b ? g : b, least = r < g ? (r < b ? r : b) : g < b ? g : b;
+  return least > 175 ? 0 : most - least > 60 && r * 77 + g * 150 + b * 29 < 42000 ? PEN : most < 120 && most - least < 45 ? BLACK : 0;
+}
+
+/** Pieces of one kind of ink, each with its box and its pixels. Gaps of `reach` pixels do not part them. */
+function blots(ink, w, h, kind, reach) {
+  const out = [], seen = new Uint8Array(ink.length), todo = [];
+  for (let start = 0; start < ink.length; start++) {
+    if (ink[start] !== kind || seen[start]) continue;
+    const one = { x0: w, x1: 0, y0: h, y1: 0, at: [] }; seen[start] = 1; todo.push(start);
+    while (todo.length) {
+      const k = todo.pop(), x = k % w, y = (k / w) | 0; one.at.push(k); if (x < one.x0) one.x0 = x; if (x > one.x1) one.x1 = x; if (y < one.y0) one.y0 = y; if (y > one.y1) one.y1 = y;
+      for (let j = Math.max(0, y - reach); j <= Math.min(h - 1, y + reach); j++) for (let i = Math.max(0, x - reach), n = j * w + i; i <= Math.min(w - 1, x + reach); i++, n++) if (ink[n] === kind && !seen[n]) { seen[n] = 1; todo.push(n); }
+    }
+    out.push(one);
+  }
+  return out;
+}
+
+/**
+ * Rings, ticks and lines of a coloured pen. They stand in the way of the letters under them, and they give the answer away.
+ * What is printed in colour is left alone: a row of coloured letters, or a coloured word among black ones.
+ * @param ink for every pixel PEN, BLACK or 0
+ * @param lines boxes of the text [x0, y0, x1, y1], where they are known
+ * @returns {number[]|null} the pixels of the pen, with its soft edge
+ */
+function penOf(ink, w, h, lines = null) {
+  // Wide patches of colour are no pen: the table under the sheet, a picture, a marker too faint to be known as one.
+  const T = Math.max(10, Math.round(Math.max(w, h) / 120)), tx = Math.ceil(w / T), ty = Math.ceil(h / T), filled = new Uint16Array(tx * ty), tinted = new Uint16Array(tx * ty), wide = new Uint8Array(tx * ty);
+  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) if (ink[k]) { const t = ((y / T) | 0) * tx + ((x / T) | 0); filled[t]++; if (ink[k] === PEN) tinted[t]++; }
+  const full = (x, y) => x < 0 || y < 0 || x >= tx || y >= ty || (filled[y * tx + x] > 0.55 * Math.min(T, w - x * T) * Math.min(T, h - y * T) && tinted[y * tx + x] > 0.1 * filled[y * tx + x]); // (a stroke, however thick, never fills four of them that meet; what goes on beyond the photo does)
+  for (let y = -1; y < ty; y++) for (let x = -1; x < tx; x++) if (full(x, y) && full(x + 1, y) && full(x, y + 1) && full(x + 1, y + 1)) for (let j = Math.max(0, y - 1); j <= Math.min(ty - 1, y + 2); j++) for (let i = Math.max(0, x - 1); i <= Math.min(tx - 1, x + 2); i++) wide[j * tx + i] = 1;
+  let tint = 0, black = 0; for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) { if (ink[k] === PEN) { if (wide[((y / T) | 0) * tx + ((x / T) | 0)]) ink[k] = 0; else tint++; } else if (ink[k] === BLACK) black++; }
+  if (tint < 60 || tint > 0.6 * black) return null; // (a page written in blue is no page with marks on it)
+  const tall = blots(ink, w, h, BLACK, 1).filter((b) => b.at.length > 11 && b.x1 - b.x0 < 0.2 * w).map((b) => b.y1 - b.y0 + 1).sort((a, b) => a - b), H = Math.max(h / 150, Math.min(h / 24, 1.25 * (tall[Math.floor(0.75 * tall.length)] || 0))); // about the height of a line
+  const under = (b) => { let n = 0; for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0, k = y * w + x; x <= b.x1; x++, k++) if (ink[k] === BLACK) n++; return n; };
+  /** Is there black ink beside this place, on the same row, up to so many pixels away? */
+  const beside = (b, step) => { const from = Math.round(step < 0 ? b.x0 - 2 : b.x1 + 2), y0 = Math.round(b.y0 + 0.2 * (b.y1 - b.y0)), y1 = Math.round(b.y1 - 0.2 * (b.y1 - b.y0)); for (let i = 0, x = from; i < 1.1 * H && x > 0 && x < w - 1; i++, x += step) for (let y = y0; y <= y1; y++) if (ink[y * w + x] === BLACK) return true; return false; };
+  const beyond = (b) => { for (let y = Math.max(0, ((b.y0 / T) | 0) - 1); y <= Math.min(ty - 1, ((b.y1 / T) | 0) + 1); y++) for (let x = Math.max(0, ((b.x0 / T) | 0) - 1); x <= Math.min(tx - 1, ((b.x1 / T) | 0) + 1); x++) if (wide[y * tx + x]) return true; return false; }; // (the edge of the table)
+  const found = blots(ink, w, h, PEN, 2).filter((b) => b.at.length > 0.03 * H * H && !beyond(b)), rows = [], pen = [];
+  for (const b of found) { b.flat = b.x1 - b.x0 > 5 * (b.y1 - b.y0 + 1) && b.y1 - b.y0 < 0.45 * H; b.over = under(b) > 0.25 * b.at.length; }
+  for (const b of [...found].sort((p, q) => p.x0 - q.x0)) { // letters that stand in a row
+    if (b.flat || b.over) continue; const row = rows.find((r) => b.x0 - r.x1 < 0.8 * H && Math.min(b.y1, r.y1) - Math.max(b.y0, r.y0) > 0.4 * Math.min(b.y1 - b.y0, r.y1 - r.y0));
+    if (row) { row.of.push(b); row.x1 = Math.max(row.x1, b.x1); row.y0 = Math.min(row.y0, b.y0); row.y1 = Math.max(row.y1, b.y1); } else rows.push({ ...b, of: [b] });
+  }
+  for (const r of rows) for (const b of r.of) b.print = r.of.length > 2 && r.x1 - r.x0 > 2.2 * H && r.y1 - r.y0 < 2.4 * H;
+  for (const b of found) {
+    let own = b.flat || b.over;
+    if (!own && lines) { // the text of a file is known: what stands inside a line is part of it, what stands close beside one is not
+      const near = lines.filter(([, y0, , y1]) => Math.min(b.y1, y1) - Math.max(b.y0, y0) > 0.4 * Math.min(b.y1 - b.y0, y1 - y0)), inside = near.some(([x0, y0, x1, y1]) => b.x0 > x0 - 0.25 * H && b.x1 < x1 + 0.25 * H && b.y0 > y0 - 0.35 * H && b.y1 < y1 + 0.35 * H);
+      own = !inside && near.some(([x0, , x1]) => b.x0 < x1 + 4 * H && b.x1 > x0 - 4 * H) && b.y1 - b.y0 < 3 * H;
+    } else if (!own) own = !b.print && !(beside(b, -1) && beside(b, 1));
+    else if (lines && b.y1 - b.y0 > 4 * H) own = false; // a drawing
+    if (!own) continue; const edge = Math.max(2, Math.round(H / 14));
+    for (const k of b.at) { const x = k % w, y = (k / w) | 0; for (let j = Math.max(0, y - edge); j <= Math.min(h - 1, y + edge); j++) for (let i = Math.max(0, x - edge), n = j * w + i; i <= Math.min(w - 1, x + edge); i++, n++) if (ink[n] < BLACK) { ink[n] = 3; pen.push(n); } }
+  }
+  return pen.length ? pen : null;
+}
 
 /** The usual colour of the paper, from the brighter half of the picture. */
 export function paperOf(data, step = 4) {
@@ -123,6 +210,7 @@ function wipeMarker(data, plain, w, h) {
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const nx = x + i, ny = y + j, k = ny * tx + nx; if (nx >= 0 && ny >= 0 && nx < tx && ny < ty && full[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
     }
     if (part.length < 8 || x1 - x0 < 3 || part.length > 0.2 * full.length) continue;
+    if (part.filter((t) => full[t - 1] && full[t + 1] && full[t - tx] && full[t + tx]).length < 0.08 * part.length) continue; // (a ring or a line of a pen has nothing inside)
     // Writing: pixels well under the brightness of the patch itself, for a dim photo has no black.
     let sum = 0, n = 0, dark = 0; const each = (visit) => { for (const t of part) for (let j = 0, k = corner(t); j < T; j += 2, k += 2 * w) for (let i = 0; i < T; i++) visit(most(4 * (k + i))); };
     each((v) => { sum += v; n++; }); each((v) => { if (v < 0.8 * (sum / n)) dark++; });
@@ -294,7 +382,7 @@ function strokes(grey, w, h) {
         if (!known.length) lines.push(line);
         for (const other of known.slice(1)) { // two pieces meet
           line.from = Math.min(line.from, other.from); line.to = Math.max(line.to, other.to);
-          line.a0 = Math.min(line.a0, other.a0); line.cells.push(...other.cells); other.gone = true;
+          line.a0 = Math.min(line.a0, other.a0); for (const cell of other.cells) line.cells.push(cell); other.gone = true;
         }
         line.from = Math.min(line.from, f); line.to = Math.max(line.to, t); line.a1 = a;
         line.lastFrom = f; line.lastTo = t;

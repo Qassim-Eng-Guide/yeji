@@ -35,17 +35,35 @@ export function slidesOf(files) {
 }
 const tidy = (s) => s.replace(/[|*#]/g, " ").replace(/\s+/g, " ").replace(/^[\s:.–-]+|[\s:.–-]+$/g, "").slice(0, 70);
 
+/** A text in groups of three letters: a word that was read with a mistake in it still shares most of them with the word itself. */
+function threes(text) {
+  const out = new Map(); for (const w of wordsOf(text)) if (w.length > 2 && !/^\d/.test(w)) { const whole = `^${w.replace(/^(?:وال|فال|بال|كال|لل|ال)(?=.{3})/, "")}$`; for (let i = 0; i + 3 <= whole.length; i++) { const g = whole.slice(i, i + 3); out.set(g, (out.get(g) || 0) + 1); } }
+  return out;
+}
+/** Which slides hold those groups of letters: (texts) => a weight for every slide. */
+function lettersIn(slides) {
+  const where = new Map(), sizes = slides.map((s) => { let n = 0; for (const [g, k] of threes(s.text)) { n += k; if (!where.has(g)) where.set(g, []); where.get(g).push([s.id, k]); } return n; }), usual = sizes.reduce((a, b) => a + b, 0) / slides.length || 1;
+  return (texts) => {
+    const want = new Map(), out = new Float64Array(slides.length); for (const t of texts) for (const [g, k] of threes(t)) want.set(g, (want.get(g) || 0) + Math.min(2, k));
+    for (const [g, k] of want) { const list = where.get(g) || [], rare = Math.log(1 + (slides.length - list.length + 0.5) / (list.length + 0.5)); for (const [id, n] of list) out[id] += (k * rare * n * 2.2) / (n + 1.2 * (0.55 + (0.45 * sizes[id]) / usual)); }
+    return out;
+  };
+}
+
 /** Prepares slides for {@link link}. */
 export function prepare(files, slides) {
   const first = files.map((_, f) => slides.findIndex((s) => s.file === f)), df = new Map();
   for (const s of slides) { s.stems = new Set(wordsOf(s.text).map(stem)); for (const w of s.stems) df.set(w, (df.get(w) || 0) + 1); }
-  return { slides, first, mend: mender(slides), index: buildIndex(passages(files.map((f) => f.doc))), idf: (w) => Math.log(1 + slides.length / (1 + (df.get(w) || 0))) };
+  return { slides, first, mend: mender(slides), letters: lettersIn(slides), index: buildIndex(passages(files.map((f) => f.doc))), idf: (w) => Math.log(1 + slides.length / (1 + (df.get(w) || 0))) };
 }
 
-/** The slides that most likely answer a question, best first. `found` when the first really speaks of it, `sure` when it also stands clear of the rest. */
-export function link({ slides, first, index, idf, mend }, question, many = 6) {
-  if (question.photo) question = { ...question, text: mend(question.text), options: question.options.map(mend), answer: mend(question.answer || "") }; // its words were read from a picture
-  const hits = new Map(), right = question.answer && !/^(?:صح|خطأ|جميع|كل ما|لا شيء)/.test(question.answer) ? question.answer : "";
+/**
+ * The slides that most likely answer a question, best first. `found` when the first really speaks of it, `sure` when it also
+ * stands clear of the rest, and `maybe` when it is worth a look in a paper that is known to be of this course.
+ */
+export function link({ slides, first, index, idf, mend, letters }, asked, many = 6) {
+  const read = !!asked.photo, question = read ? { ...asked, text: mend(asked.text), options: asked.options.map(mend), answer: mend(asked.answer || "") } : asked; // the words of a photo were read with mistakes
+  const hits = new Map(), said = (q) => (q.answer && !/^(?:صح|خطأ|جميع|كل ما|لا شيء)/.test(q.answer) ? q.answer : ""), right = said(question);
   const queries = [[`${question.text} ${right || question.options.join(" ")}`, 1], [question.text, 0.6]];
   for (const [text, weight] of queries) for (const p of search(index, text).slice(0, 40)) {
     for (let page = p.page; page <= (p.to || p.page); page++) {
@@ -55,16 +73,17 @@ export function link({ slides, first, index, idf, mend }, question, many = 6) {
     }
   }
   const words = (text) => [...new Set(wordsOf(text).map(stem))], weigh = (list) => list.reduce((n, w) => n + idf(w), 0), share = (list, s) => (list.length ? weigh(list.filter((w) => s.stems.has(w))) / (weigh(list) || 1) : 0);
-  const want = words(`${question.text} ${right}`), key = words(right);
-  const list = [...hits].map(([id, score]) => {
-    const s = slides[id];
-    return { id, score: score * (0.35 + share(want, s)) * (1 + 0.6 * share(key, s)) * (s.kind === "content" ? 1 : s.kind === "side" ? 0.5 : 0.05) };
-  }).sort((a, b) => b.score - a.score).slice(0, many);
+  const want = words(`${question.text} ${right}`), key = words(right), worth = { content: 1, side: 0.6, empty: 0.05 };
+  // Two witnesses: whole words with what they mean here, and letters in threes. The second one also understands what was read badly.
+  const byWords = new Float64Array(slides.length), byLetters = letters([asked.text, said(asked), asked.options.join(" ")]); for (const [id, score] of hits) byWords[id] = score * (0.35 + share(want, slides[id])) * (1 + 0.6 * share(key, slides[id]));
+  const most = (list) => list.reduce((a, b) => Math.max(a, b), 0) || 1, w = most(byWords), l = most(byLetters), part = read ? 0.4 : 0.55;
+  const list = slides.map((s) => ({ id: s.id, score: worth[s.kind] * ((part * byWords[s.id]) / w + ((1 - part) * byLetters[s.id]) / l) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, many); if (!list.length) return { list, found: false, sure: false, maybe: false };
   // A question from outside the slides shares only a few common words with its best slide.
-  const near = list.length ? Math.max(...(right || !question.options.length ? [want] : [want, ...question.options.map((o) => words(`${question.text} ${o}`))]).map((w) => share(w, slides[list[0].id]))) : 0;
-  return { list, found: near >= FOUND, sure: near >= FOUND && list[0].score > CLEAR * (list[1]?.score || 0) };
+  const near = Math.max(...(right || !question.options.length ? [want] : [want, ...question.options.map((o) => words(`${question.text} ${o}`))]).map((x) => share(x, slides[list[0].id]))), found = near >= FOUND;
+  const mean = byLetters.reduce((a, b) => a + b, 0) / slides.length, spread = Math.sqrt(byLetters.reduce((a, b) => a + (b - mean) ** 2, 0) / slides.length) || 1, height = (byLetters[list[0].id] - mean) / spread, clear = list[0].score / (list[1]?.score || 0.01);
+  return { list, found: found || (height > 7 && clear > CLEAR), sure: (found || height > 7) && clear > CLEAR, maybe: height > 2.5 };
 }
-const FOUND = 0.3, CLEAR = 1.3; // (measured on real papers: nine of ten that stand this clear of the next slide are right, in photos too)
+const FOUND = 0.3, CLEAR = 1.4; // (measured on real papers: of the questions that stand this clear of the next slide nearly all are right, in photos too)
 
 /** Questions that came back in another paper are shown once, with every paper that asked them. */
 export function merge(asks) {

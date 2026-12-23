@@ -1,8 +1,8 @@
 // Exams set in two columns: questions run down one column and then down the other, even where the lines of both stand side by side.
 
 const latin = (s) => s.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0);
-const FIRST = /^\s*[-–—(]?\s*[أاإAa]\s*[-–—.)]/;
-const NUMBER = /^\s*(?:(?:q|question|س|السؤال|سؤال)\s*[.:]?\s*)?(?:[-–—.]?\s*\(?\d{1,3}\s*[-–—.):/]|[-–—]\s*\d{1,3}(?!\d))/i; // (in a photo the dash is often read before its number)
+const FIRST = /^\s*[-–—(]?\s*[أاإAa]\s*[-–—.)،,]/;
+const NUMBER = /^\s*(?:(?:q|question|س|السؤال|سؤال)\s*[.:]?\s*)?(?:[-–—.،,]?\s*\(?\d{1,3}\s*[-–—.):/،,]|[-–—،]\s*\d{1,3}(?!\d))/i; // (in a photo the dash is often read before its number, and a dot as a comma)
 
 /**
  * The place between two columns of questions, or 0. It is one that hardly any line crosses, with numbered questions on both sides.

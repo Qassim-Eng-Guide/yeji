@@ -78,6 +78,11 @@ main{flex:1}
 .guide h3 .bubble{width:30px;height:30px;font-size:16px}
 .guide p{align-self:start;font-size:16px;line-height:1.75;color:var(--soft)}
 .band>.go{margin:22px auto 0;width:fit-content}
+.band>.quiet{text-align:center}
+.ways{display:grid;gap:10px;margin:14px 0 6px}
+.ways .pick{text-decoration:none;align-content:start}.ways .pick span{text-align:start}.ways span[dir=ltr]{justify-self:start}
+@media(min-width:640px){.band .ways{grid-template-columns:repeat(3,1fr)}}
+.thanks{text-align:center;margin-top:14px}
 .asked{margin-top:18px;border-top:1px solid var(--line)}
 .more,.asked details{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;min-height:54px;display:flex;align-items:center;justify-content:space-between;gap:14px;font:500 18px/1.5 var(--head);list-style:none}
@@ -131,14 +136,13 @@ textarea{display:block;width:100%;min-height:46vh;border:2px solid var(--line);b
 .wait{text-align:center;padding-top:14px;display:grid;gap:14px;justify-items:center}.wait .files{text-align:start;width:100%}
 .name{width:100%;border:0;border-bottom:2px solid transparent;background:none;border-radius:0;font:700 clamp(25px,6.6vw,34px)/1.5 var(--head);padding:0;text-overflow:ellipsis}
 .name::placeholder{color:#8b91a0}
-.title{display:flex;align-items:center;gap:12px}.title .alt{flex:none}
 .say{font-size:18px}
 .tabs{display:grid;grid-template-columns:1fr 1fr;margin-top:18px;background:#dfe3ea;border-radius:60px;padding:4px}
 .tabs button{border:0;background:none;border-radius:60px;min-height:50px;padding-bottom:3px;font:500 19px/1.4 var(--head);color:var(--soft)}
 .tabs [aria-selected=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgb(32 36 46/.2)}
-.tools{display:flex;gap:10px;margin-top:14px}
-.tools select{flex:1;border:2px solid var(--line);border-radius:60px;background:var(--paper);min-height:48px;padding:0 16px;text-overflow:ellipsis}
-.tools .alt{flex:none}.tools [hidden]+.alt{flex:1}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;margin:14px 0 8px}
+.acts button{min-height:50px;padding-inline:10px;font-size:17.5px}
+#unit{width:100%;border-radius:60px;margin-top:14px;padding:0 16px;text-overflow:ellipsis}
 .done-say{font:500 17px/1.6 var(--head);color:var(--good);margin-top:12px}
 
 /* a slide, and the questions that came from it laid over its lower edge */
@@ -190,7 +194,7 @@ th i{display:block;height:7px;border-radius:7px;background:var(--ink);margin-top
 #test-say{padding:14px 0 18px;font-size:16px;color:var(--soft)}
 
 /* ---- testing oneself ---- */
-.alone .bar,.alone .demo,.alone .steps,.alone .title,.alone #result-say,.alone #keep-say,.alone .tabs,.alone .foot{display:none}
+.alone .bar,.alone .demo,.alone .steps,.alone .title,.alone .acts,.alone #result-say,.alone #keep-say,.alone .tabs,.alone .foot{display:none}
 .alone .view{padding-block:4px 30px}
 #quiz{padding-top:18px}#quiz:focus{outline:0}
 #quiz>.quiet{margin-top:14px}
@@ -225,7 +229,7 @@ dialog{border:0;border-radius:20px;padding:20px 18px;width:min(640px,calc(100% -
 dialog::backdrop{background:rgb(32 36 46/.55)}
 dialog h2{font-size:25px;margin-bottom:10px}
 dialog .stack .link{justify-self:center}
-#help,#pdf,#shelf{width:min(480px,calc(100% - 20px));text-align:center}
+#help,#pdf,#shelf,dialog#support{width:min(480px,calc(100% - 20px));text-align:center}
 .how{display:grid;gap:12px;text-align:start;counter-reset:n;margin:4px 0 14px}
 .how li{counter-increment:n;position:relative;padding-right:46px}
 .how li::before{content:counter(n);position:absolute;right:0;top:0;width:32px;height:32px;border:2px solid var(--rose);border-radius:50%;color:var(--rose);display:grid;place-items:center;font:500 17px/1 var(--head);padding-bottom:3px;background:var(--paper)}
@@ -234,7 +238,7 @@ dialog .stack .link{justify-self:center}
 #shelf>.link{display:block;margin:6px auto 0}
 .shelf{display:grid;gap:9px;margin-top:14px}.shelf li{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
 .shelf [aria-current]{border-color:var(--ink)}.shelf b{text-align:right}
-#pdf .link{margin-top:12px}
+#pdf>.link,#support>.link{margin-top:12px}
 .pile{display:grid;gap:14px;margin-top:12px}
 .pile .clip,dialog>.clip,.strip{padding:12px;border:1px solid var(--line);background:var(--paper)}
 .strip{overflow-x:auto}.strip img{width:100%;height:auto;max-width:none}

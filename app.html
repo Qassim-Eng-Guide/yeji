@@ -54,6 +54,7 @@
       <li>صوّر الورقة كاملة ومن فوقها مباشرة، كل صفحة بصورة.</li>
       <li>خلها مفرودة وفي مكان مضيء، وتأكد إن الكلام واضح لو كبّرت الصورة.</li>
       <li>إذا حددت الأجوبة بقلم فسفوري، تعرفها الأداة وتخفيها وقت الاختبار.</li>
+      <li>وإذا حليتها بقلم أحمر أو أزرق، تخفي علاماتك وقت الاختبار. الأسود والرصاص يبقون ظاهرين.</li>
     </ul></details>
   </section>
 
@@ -62,14 +63,15 @@
     <div id="wait" class="wait" hidden><h2>أجهّز لك النتيجة</h2><ul class="files" id="wait-list"></ul><p id="wait-say" class="quiet" role="status"></p><button class="link" id="peek" hidden>ورني اللي جهز</button></div>
     <div id="trouble" class="wait" hidden><h2>ما طلعت نتيجة</h2><p id="trouble-say"></p><button class="go" id="back-papers">ارجع للاختبارات</button></div>
     <div id="outcome" hidden>
-      <div class="title"><input id="course" class="name" aria-label="اسم المادة" autocomplete="off" maxlength="80" placeholder="اكتب اسم المادة"><button class="alt" id="keep">احفظها</button></div>
+      <div class="title"><input id="course" class="name" aria-label="اسم المادة" autocomplete="off" maxlength="80" placeholder="اكتب اسم المادة"></div>
       <p class="say" id="result-say"></p>
+      <div class="acts"><button class="go" id="save">احفظها PDF</button><button class="alt" id="keep">احفظها في موادي</button></div>
       <p class="quiet" id="keep-say"></p>
       <p class="quiet" id="more-say" role="status" hidden></p>
       <p class="notice" id="refile" hidden>صور السلايدات ما انحفظت في هذا المتصفح. <button class="link">اختر الملف مرة ثانية</button></p>
       <div class="tabs" role="tablist" aria-label="النتيجة"><button role="tab" id="tab-study" aria-controls="study">ذاكر</button><button role="tab" id="tab-quiz" aria-controls="quiz">اختبر نفسك</button></div>
       <div id="study" role="tabpanel" aria-labelledby="tab-study">
-        <div class="tools"><select id="unit" aria-label="المحاضرة"></select><button class="alt" id="save">نزّلها PDF</button></div>
+        <select id="unit" class="field" aria-label="المحاضرة"></select>
         <p class="quiet" id="unsure" hidden></p>
         <p class="done-say" id="done-say" role="status"></p>
         <ol id="study-list"></ol>
@@ -82,18 +84,26 @@
   <noscript><p class="notice">الأداة تشتغل بجافاسكربت، وهو مقفل في متصفحك.</p></noscript>
 </main>
 
-<footer class="foot">ملفاتك ما تطلع من جهازك. صنع بواسطة منصور <a href="https://x.com/mansouer_" rel="me noopener" target="_blank" dir="ltr">@mansouer_</a></footer>
+<footer class="foot">ملفاتك ما تطلع من جهازك. صنع بواسطة منصور <a href="https://x.com/mansouer_" rel="me noopener" target="_blank" dir="ltr">@mansouer_</a><br><button class="link" data-support>ادعم الأداة</button></footer>
 
 <dialog id="help" aria-labelledby="help-head"><h2 id="help-head">كيف أستخدمها؟</h2><ol class="how">
   <li><b>حط السلايدات.</b> ملف المادة كامل، PDF أو PowerPoint.</li>
   <li><b>حط الاختبارات السابقة.</b> ملف أو صور من جوالك.</li>
   <li><b>ذاكر واختبر نفسك.</b> كل سلايد جا منه سؤال يطلع وتحته سؤاله مقصوص من ورقته. وإذا خلصت، اضغط «اختبر نفسك».</li>
-</ol><p class="quiet">ملفاتك ما تطلع من جهازك. وإذا تبي ترجع للمادة بعدين، اضغط «احفظها» جنب اسمها.</p><button class="go" data-close>فهمت</button></dialog>
+</ol><p class="quiet">ملفاتك ما تطلع من جهازك. واللي يطلع لك تقدر تحفظه PDF تذاكر منه، أو تحفظ المادة في «موادي» وترجع لها من نفس الجهاز.</p><button class="go" data-close>فهمت</button></dialog>
 <dialog id="shelf" aria-labelledby="shelf-head"><h2 id="shelf-head">موادي</h2><p class="quiet" id="shelf-say"></p><ul class="shelf" id="shelf-list"></ul><button class="go" id="new-course">مادة جديدة</button><button class="link" data-close>رجوع</button></dialog>
 <dialog id="asked" aria-labelledby="asked-head"></dialog>
 <dialog id="chooser" aria-labelledby="chooser-head"></dialog>
 <dialog id="viewer" aria-label="السؤال كما هو في الورقة"></dialog>
-<dialog id="pdf" aria-labelledby="pdf-head"><h2 id="pdf-head">نزّلها PDF</h2><p id="pdf-say" role="status"></p><div class="stack" id="pdf-choices"></div><button class="link" data-close id="pdf-close">رجوع</button></dialog>
+<dialog id="pdf" aria-labelledby="pdf-head"><h2 id="pdf-head">احفظها PDF</h2><p id="pdf-say" role="status"></p><div class="stack" id="pdf-choices"></div><button class="link" data-close id="pdf-close">رجوع</button></dialog>
+<dialog id="support" aria-labelledby="support-head"><h2 id="support-head">ادعم الأداة</h2><p class="quiet">مجانية وبدون إعلانات. إذا فادتك، أي وحدة من هذي تدعمها:</p>
+  <div class="ways">
+    <button class="pick" data-pass hidden><b>أرسلها لدفعتك</b><span>عشان توصل لكل من عنده فاينل</span></button>
+    <a class="pick" href="https://github.com/mansouer-dev/yeji" target="_blank" rel="noopener"><b>حط لها نجمة في GitHub</b><span>يبي لها حساب هناك، وهو مجاني</span></a>
+    <a class="pick" href="https://x.com/mansouer_" target="_blank" rel="me noopener"><b>تابع منصور في X</b><span dir="ltr">@mansouer_</span></a>
+  </div>
+  <p class="quiet" role="status"></p>
+  <button class="link" data-close>رجوع</button></dialog>
 <p id="toast" role="status"></p>
 <script src="js/old.js"></script>
 <script type="module" src="js/app.js"></script>

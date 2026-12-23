@@ -20,3 +20,5 @@ export const wordsOn = (slide) => { const lines = slide.text.replace(/^\|(?:-\|)
 export const answerOf = (q) => (!q.cut || q.shown || q.cut.hide || !q.answer || (q.right >= 0 && q.right === q.cut.right) ? "" : `${q.right >= 0 ? `${letters(q.text)[q.right]}) ` : ""}${q.answer}`);
 /** "فاينل الفصل الأول، وتكرر في فاينل الفصل الثاني" */
 export const fromOf = (q) => { const from = [...new Set([].concat(q.from))]; return from.length > 1 ? `${from[0]}، وتكرر في ${from.slice(1).join("، ")}` : from[0]; };
+/** Was its slide only guessed, and nobody said that it is right? */
+export const unsure = (q) => q.slide >= 0 && !!q.all?.every((a) => !a.sure && !a.pick);

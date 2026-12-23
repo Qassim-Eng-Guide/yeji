@@ -4,7 +4,7 @@ import { el, count, letters, direction } from "./words.js";
 import { clip, optionsIn, STEM } from "./clip.js";
 import { merge } from "./match.js";
 import { state, save, nameOf } from "./course.js";
-import { bubble, slideView, questionView, fromOf } from "./show.js";
+import { bubble, slideView, questionView, fromOf, thanks } from "./show.js";
 
 const TRUTH = /^(?:صح|خطأ|خطا|true|false)$/i, shuffle = (list) => { for (let i = list.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; } return list; };
 let root = null, round = null;
@@ -66,6 +66,6 @@ function finish() {
   const { list, marks } = round, done = marks.filter((m) => m !== undefined).length, good = marks.filter(Boolean).length, wrong = list.filter((_, i) => marks[i] === 0); round = null; alone(); if (!done) return quizStart(root);
   const share = good / done, words = share === 1 ? "كاملة! ما غلطت ولا سؤال." : share >= 0.85 ? "ممتاز. باقي لك القليل." : share >= 0.6 ? "زين. راجع اللي غلطت فيها وترتفع." : "لسى فيه وقت. ارجع للسلايدات وجرب مرة ثانية.";
   root.replaceChildren(el("div", { className: "score" }, el("p", { className: "big" }, `${good} من ${done}`), el("p", {}, words), el("ol", { className: "sheet-row", ariaLabel: "إجاباتك" }, marks.map((m, i) => (m === undefined ? "" : el("li", { className: m ? "on" : "wrong", ariaLabel: `سؤال ${i + 1}: ${m ? "صح" : "غلط"}` }, bubble("")))))),
-    el("div", { className: "stack" }, wrong.length > 0 && el("button", { className: "go", onclick: () => play(wrong) }, `أعد اللي غلطت فيها (${wrong.length})`), el("button", { className: wrong.length ? "alt" : "go", onclick: () => quizStart(root) }, "اختبار جديد")));
+    el("div", { className: "stack" }, wrong.length > 0 && el("button", { className: "go", onclick: () => play(wrong) }, `أعد اللي غلطت فيها (${wrong.length})`), el("button", { className: wrong.length ? "alt" : "go", onclick: () => quizStart(root) }, "اختبار جديد")), thanks());
   root.scrollIntoView({ block: "start" });
 }

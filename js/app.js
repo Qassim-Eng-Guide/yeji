@@ -1,10 +1,11 @@
 // The tool, one step at a time: slides, past exams, and what came of them.
 
-import { $, el, aria, count, size } from "./words.js";
+import { $, el, aria, count, size, unsure } from "./words.js";
 import { state, news, begin, go, leave, forget, save, store, keepHere, shelf, installed, add, paste, remove, unlock, rewrite, waiting, top, next, cardsOf, tested, units, marks, pick, picture, keyOf, nameOf, unitOf, headOf, stayAwake, warm } from "./course.js";
-import { bubble, slideView, questionView, answerOf, fromOf, toast } from "./show.js";
+import { bubble, slideView, questionView, answerOf, fromOf, toast, thanks } from "./show.js";
 import { quizStart, quizEnd, playing, alone } from "./quiz.js";
 import { Sheet } from "./bubbles.js";
+import { support } from "./support.js";
 
 const { course } = state, VIEWS = ["slides", "papers", "result"]; let view = "", stale = true, unit = "";
 const put = (box, ...kids) => box.replaceChildren(...kids.flat().filter(Boolean)), fill = (id, ...kids) => put($(id), ...kids), say = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
@@ -74,10 +75,10 @@ function showPaper(paper, writing = !paper.questions.length) {
 
 let sheet = null, seen = false; // `seen`: the result was shown once; until then it waits for all the files
 function drawResult() {
-  if (view !== "result") return; const { trouble } = state, busy = waiting(), result = busy.length && !seen ? null : state.result;
-  $("wait").hidden = !!result || (!!trouble && !busy.length) || !(busy.length || state.say); $("trouble").hidden = !!result || !trouble || busy.length > 0; $("outcome").hidden = !result; $("trouble-say").textContent = trouble; $("peek").hidden = !busy.length || !state.result;
+  if (view !== "result") return; const { trouble, working } = state, busy = waiting(), result = (busy.length || working) && !seen ? null : state.result;
+  $("wait").hidden = !!result || (!!trouble && !busy.length && !working) || !(busy.length || working); $("trouble").hidden = !!result || !trouble || busy.length > 0 || working; $("outcome").hidden = !result; $("trouble-say").textContent = trouble; $("peek").hidden = !busy.length || !state.result;
   $("wait-say").textContent = busy.length ? "خل الصفحة مفتوحة لين تخلص." : state.say; say("more-say", result && busy.length ? "أقرأ ملف جديد، والنتيجة تتحدث لحالها." : "");
-  if (!result) { stale = true; fill("wait-list", busy.map((f) => row(f, "", false))); if (!busy.length && !state.say && !trouble) { const empty = course.papers.length > 0; $("trouble").hidden = false; $("trouble-say").textContent = empty ? "ما فيه أسئلة مقروءة للحين. تأكد من ملفات الاختبارات." : ""; } return; }
+  if (!result) { stale = true; fill("wait-list", busy.map((f) => row(f, "", false))); if (!busy.length && !working && !trouble) { const empty = course.papers.length > 0; $("trouble").hidden = false; $("trouble-say").textContent = empty ? "ما فيه أسئلة مقروءة للحين. تأكد من ملفات الاختبارات." : ""; } return; }
   seen = true; fill("wait-list"); $("refile").hidden = !course.decks.some((d) => d.doc && d.pdf && !d.file && !d.reading); if (!stale) return; stale = false;
   const { asks, lost, asked, papers } = result, y = scrollY, all = asks.length, total = state.base.slides.length;
   $("course").value = course.name; drawKept(); $("result-say").textContent = `${count(all - lost, "question")} من ${count(papers.length, "exam")}، ${all - lost === 1 ? "جا" : "كلها جت"} من ${count(asked, "slide")}${asked <= total / 2 ? " بس" : ""}. المادة كلها ${count(total, "slide")}.`;
@@ -95,7 +96,7 @@ function drawStudy() {
   progress();
 }
 /** A question under its slide; pressing it shows it as it stood on its paper, and lets it be moved. */
-function pasted(q) { const words = answerOf(q), open = q.slide >= 0 && q.all?.every((a) => !a.sure && !a.pick); return el("article", { className: "pasted" }, questionView(q), el("p", { className: "from" }, el("span", {}, words && el("b", {}, `الجواب: ${words}`), fromOf(q), open && el("em", {}, "سلايده غير مؤكد")), el("button", { className: "dots", ariaLabel: "أصل السؤال، وتغيير سلايده", onclick: () => look(q) }))); }
+function pasted(q) { const words = answerOf(q); return el("article", { className: "pasted" }, questionView(q), el("p", { className: "from" }, el("span", {}, words && el("b", {}, `الجواب: ${words}`), fromOf(q), unsure(q) && el("em", {}, "سلايده غير مؤكد")), el("button", { className: "dots", ariaLabel: "أصل السؤال، وتغيير سلايده", onclick: () => look(q) }))); }
 const progress = () => { const list = top(), n = list.filter(({ slide }) => course.done[keyOf(slide)]).length; say("done-say", n ? (n === list.length ? "ذاكرتها كلها. جرب «اختبر نفسك»." : `ذاكرت ${n} من ${list.length}`) : ""); };
 function drawAlike() { const { slides } = next(); $("alike").hidden = !slides.length; $("alike-say").textContent = `${count(slides.length, "slide")} تشبهها`; if ($("alike").open) fill("alike-list", slides.map((s) => el("li", {}, slideView(s, { caption: true })))); else fill("alike-list"); }
 function drawFacts() {
@@ -106,7 +107,7 @@ function drawFacts() {
 }
 $("refile").querySelector("button").onclick = () => $("slides").click(); $("peek").onclick = () => { seen = true; drawResult(); }; $("alike").ontoggle = drawAlike; $("unit").onchange = (e) => { unit = e.target.value; drawStudy(); }; $("course").oninput = (e) => { course.name = e.target.value.trim(); save(); };
 /** Nothing stays on the device unless the reader says so. */
-function drawKept() { $("keep").hidden = course.kept || state.demo; $("keep-say").hidden = state.demo; $("keep-say").textContent = course.kept ? "محفوظة في هذا الجهاز، وتلقاها في «موادي»." : "ما تنحفظ إلا إذا ضغطت «احفظها»."; }
+function drawKept() { $("keep").hidden = course.kept || state.demo; $("keep-say").hidden = state.demo; $("keep-say").textContent = course.kept ? "محفوظة في هذا الجهاز، وتلقاها في «موادي»." : "ما تنحفظ هنا إلا إذا ضغطت «احفظها في موادي»."; }
 $("keep").onclick = async () => { $("keep").disabled = true; await keepHere(); $("keep").disabled = false; };
 
 const TABS = ["study", "quiz"], tab = () => history.state?.tab || "study";
@@ -142,17 +143,25 @@ function choose(q, list = null) {
 // ---- the study file -------------------------------------------------------------------
 
 let making = null;
+const TOUCH = navigator.maxTouchPoints > 0, IPHONE = TOUCH && /apple/i.test(navigator.vendor || "");
 function pdfChoices() {
-  const { asked, asks, lost } = state.result, { n } = next(), choice = (name, text, all) => el("button", { className: "pick", onclick: () => makePdf(all) }, el("b", {}, name), el("span", {}, text));
-  $("pdf-say").textContent = "ملف تذاكر منه أو تطبعه: كل سلايد وتحته أسئلته."; $("pdf-close").textContent = "رجوع"; fill("pdf-choices", choice("السلايدات اللي جا منها", `${count(asked, "slide")} و${count(asks.length - lost, "question")}`, false), n > asked && choice("ومعها اللي تشبهها", count(n, "slide"), true));
+  const { asked, asks } = state.result, { n } = next(), choice = (name, text, all) => el("button", { className: "pick", onclick: () => makePdf(all) }, el("b", {}, name), el("span", {}, text));
+  $("pdf-say").textContent = "ملف تذاكر منه أو تطبعه: كل سلايد وتحته أسئلته."; $("pdf-close").textContent = "رجوع"; fill("pdf-choices", choice("السلايدات اللي جا منها", `${count(asked, "slide")} و${count(asks.length, "question")}`, false), n > asked && choice("ومعها اللي تشبهها", count(n, "slide"), true));
 }
 async function makePdf(all) {
   making = new AbortController(); const { signal } = making, bar = el("progress", { ariaLabel: "تجهيز الملف" }); $("pdf-say").textContent = "أجهّز الملف"; $("pdf-close").textContent = "أوقف"; fill("pdf-choices", bar); stayAwake(true);
   try {
-    const { studyPdf } = await import("./study.js"), { slides } = all ? next() : { slides: [] }, n = all ? next().n : state.result.asked, blob = await studyPdf({ name: course.name, slides: state.base.slides, marks: marks(all), rows: units().filter((r) => r.questions || state.base.units.length > 1), papers: state.result.papers.map((p) => p.name), tested: state.result.test ? tested(n) : "", asked: top().map(({ slide, times }) => ({ slide, times, cards: cardsOf(slide.id) })), next: slides }, (slide) => picture(slide, 1360), { signal, label: (s) => ({ number: nameOf(s), unit: unitOf(s) }), onStep: (k, of) => { bar.max = of; bar.value = k; $("pdf-say").textContent = `رسمت ${k} من ${of}`; } });
-    const file = `${(course.name || "ملف المذاكرة").replace(/[\\/:*?"<>|]+/g, " ").trim()} - يجي.pdf`, link = el("a", { href: URL.createObjectURL(blob), download: file, className: "go" }, `احفظ الملف (${size(blob.size)})`); $("pdf-say").textContent = "الملف جاهز."; fill("pdf-choices", link); link.click();
+    const { studyPdf } = await import("./study.js"), { slides } = all ? next() : { slides: [] }, n = all ? next().n : state.result.asked, blob = await studyPdf({ name: course.name, slides: state.base.slides, marks: marks(all), rows: units().filter((r) => r.questions || state.base.units.length > 1), papers: state.result.papers.map((p) => p.name), tested: state.result.test ? tested(n) : "", asked: top().map(({ slide, times }) => ({ slide, times, cards: cardsOf(slide.id) })), lost: state.result.asks.filter((a) => a.slide < 0), next: slides }, (slide) => picture(slide, 1360), { signal, label: (s) => ({ number: nameOf(s), unit: unitOf(s) }), onStep: (k, of) => { bar.max = of; bar.value = k; $("pdf-say").textContent = `رسمت ${k} من ${of}`; } });
+    handOver(blob);
   } catch (error) { if (error.name !== "AbortError") { pdfChoices(); $("pdf-say").textContent = `ما اكتمل الملف (${String(error.message || error).slice(0, 80)}). جرب مرة ثانية.`; } }
   making = null; stayAwake(false); $("pdf-close").textContent = "رجوع";
+}
+/** The finished file: a phone can also send it, print it, or put it where its files are; the share sheet needs a press of its own. */
+function handOver(blob) {
+  const file = new File([blob], `${(course.name || "ملف المذاكرة").replace(/[\\/:*?"<>|]+/g, " ").trim()} - يجي.pdf`, { type: "application/pdf" }), link = el("a", { href: URL.createObjectURL(blob), download: file.name, className: "go" }, `نزّله (${size(blob.size)})`);
+  const send = TOUCH && navigator.canShare?.({ files: [file] }) && el("button", { className: "alt", onclick: () => navigator.share({ files: [file] }).catch((error) => { if (error.name !== "AbortError") link.click(); }) }, IPHONE ? "احفظه أو أرسله" : "أرسله أو اطبعه");
+  if (send && IPHONE) { link.className = "alt"; send.className = "go"; }
+  $("pdf-say").textContent = send && IPHONE ? "الملف جاهز. احفظه في «الملفات»، أو أرسله واتساب، أو اطبعه." : "الملف جاهز."; fill("pdf-choices", IPHONE ? [send, link] : [link, send]); $("pdf-choices").append(thanks()); if (!(send && IPHONE)) link.click();
 }
 $("save").onclick = () => { if (!making) pdfChoices(); $("pdf").showModal(); }; $("pdf").onclose = () => making?.abort();
 
@@ -161,10 +170,11 @@ $("save").onclick = () => { if (!making) pdfChoices(); $("pdf").showModal(); }; 
 const APPLE = /apple/i.test(navigator.vendor || "") && !installed(); // Safari forgets what was not opened for a week, except for what is on the home screen
 function drawShelf() {
   const list = state.shelf; $("open-shelf").hidden = !list.length; drawKept(); if (!list.length && $("shelf").open) $("shelf").close();
-  $("shelf-say").textContent = `محفوظة في هذا الجهاز بس، وتبقى لين تحذفها.${APPLE ? " وسفاري يمسح المواقع اللي ما انفتحت أسبوع، فنزّلها PDF أو أضف الأداة إلى الشاشة الرئيسية." : ""}`;
+  $("shelf-say").textContent = `محفوظة في هذا الجهاز بس، وتبقى لين تحذفها.${APPLE ? " وسفاري يمسح المواقع اللي ما انفتحت أسبوع، فاحفظها PDF أو أضف الأداة إلى الشاشة الرئيسية." : ""}`;
   fill("shelf-list", list.map((c) => { const name = c.name || "بدون اسم", here = c.id === course.id && !state.demo, off = el("button", { className: "link", ariaLabel: `احذف ${name}`, onclick: () => { if (off.sure) forget(c.id); else { off.sure = true; off.textContent = "متأكد؟"; off.classList.add("bad"); } } }, "احذفها"); return el("li", {}, el("button", { className: "pick", ariaCurrent: here ? "true" : null, onclick: () => (here ? $("shelf").close() : go(c.id)) }, el("b", { dir: "auto" }, name), el("span", {}, [here && "المفتوحة الحين", c.size > 0 && size(c.size)].filter(Boolean).join("، "))), off); }));
 }
 $("open-shelf").onclick = async () => { await shelf(); if (!state.shelf.length) return; drawShelf(); $("shelf").showModal(); }; $("open-help").onclick = () => $("help").showModal(); $("new-course").onclick = () => go("new");
+support($("support")); document.addEventListener("click", (e) => { if (!e.target.closest?.("[data-support]")) return; for (const box of document.querySelectorAll("dialog[open]")) box.close(); $("support").showModal(); });
 for (const b of document.querySelectorAll("dialog [data-close]")) b.onclick = () => b.closest("dialog").close();
 for (const box of document.querySelectorAll("dialog")) box.addEventListener("click", (e) => { if (e.target === box && box.id !== "asked") box.close(); });
 
