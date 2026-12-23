@@ -58,7 +58,7 @@ export function plan(cut, width, { only = null, size = 17, answer = true } = {})
 const open = async (bytes) => createImageBitmap(new Blob([bytes], { type: "image/jpeg" })); // decoded each time it is needed: phones have little memory for pictures
 let line = Promise.resolve();
 
-const sizes = new ResizeObserver((list) => { for (const { target } of list) target.box.clip.lay(); }); // of a line without height: what is laid out must not change what is measured
+const sizes = new ResizeObserver((list) => { for (const { target } of list) target.box?.clip.lay(); }); // of a line without height: what is laid out must not change what is measured
 const near = new IntersectionObserver((list) => { for (const { target, isIntersecting } of list) target.clip?.seen(isIntersecting); }, { rootMargin: "900px" });
 
 /** An element that shows a cut, or a part of it. `bare` leaves out what gives the answer away; `reveal()` brings it back. */

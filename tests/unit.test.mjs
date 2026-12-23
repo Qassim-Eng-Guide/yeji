@@ -114,6 +114,13 @@ test("a photo that stands on its head is read on a slow device too", async () =>
   try { const { readPicture } = await import("../engine/src/read-picture.js"); await readPicture({ width: 600, height: 800 }, async (scale, turn) => turn, { patient: true, reader: { read: async (turn) => { tried.push(turn); clock += 50_000; return words(turn === 180 ? 90 : 9); } } }).catch(() => {}); } finally { Date.now = now; }
   assert.deepEqual(tried.slice(0, 2), [0, 180]);
 });
+test("a page that is put to sleep keeps no other page waiting for the store", async () => {
+  const made = [], heard = {}; class Request {} Object.assign(globalThis, { IDBRequest: Request, addEventListener: (name, act) => { heard[name] = act; } });
+  const store = { put: () => new Request(), get: () => new Request() }, db = { transaction: () => { const t = { objectStore: () => store, commit: () => { t.ended = "commit"; }, abort: () => { if (t.ended) throw new Error("ended"); t.ended = "abort"; t.onabort(); } }; made.push(t); return t; } };
+  globalThis.indexedDB = { open: () => { const r = {}; queueMicrotask(() => { r.result = db; r.onsuccess(); }); return r; } };
+  const { keep, enlist } = await import("../js/store.js"), kept = keep("course-a", {}), listing = enlist({ id: "a" }, true); await new Promise((r) => setTimeout(r)); assert.deepEqual(made.map((t) => t.ended), ["commit", undefined]);
+  heard.pagehide(); assert.deepEqual(made.map((t) => t.ended), ["commit", "abort"]); assert.equal(await listing, undefined); made[0].oncomplete(); await kept;
+});
 test("the head of a paper and the ornament at its end are no questions", () => {
   const asked = ["1- أول ميناء صدّر القهوة إلى العالم هو:", "أ- المخا | ب- جدة | ج- عدن | د- ينبع", "2- هز الفنجال عند شرب القهوة السعودية يعني:", "أ- زدني | ب- اكتفيت | ج- القهوة باردة | د- أضف الهيل"], want = [["أول ميناء صدّر القهوة إلى العالم هو:", ["المخا", "جدة", "عدن", "ينبع"]], ["هز الفنجال عند شرب القهوة السعودية يعني:", ["زدني", "اكتفيت", "القهوة باردة", "أضف الهيل"]]];
   assert.deepEqual(readings("جامعة البن | كلية الضيافة | قسم القهوة", "الاختبار النهائي الفصل الدراسي الأول | اسم الطالب: | الرقم الجامعي:", ...asked, "ܓܟܘ ܀ ܓܟܘ", "انتهت الأسئلة مع تمنياتي بالتوفيق"), want); assert.deepEqual(readings(...asked, "سصثق صسثق"), want);

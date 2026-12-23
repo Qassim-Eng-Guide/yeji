@@ -5,11 +5,18 @@
 // slides are drawn, and "cuts-<course>-<paper>" the questions cut out of a paper.
 
 const open = () => new Promise((done, fail) => { const r = indexedDB.open("yeji", 1); r.onupgradeneeded = () => r.result.createObjectStore("all"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
-let base = null;
+let base = null; const running = new Set();
+/** @param work asks the store for something. It gives back the request, or a box whose `result` it fills in as the answers to several requests come. */
 async function run(mode, work) {
   const db = await (base ??= open().catch((e) => { base = null; throw e; }));
-  return new Promise((done, fail) => { const t = db.transaction("all", mode), r = work(t.objectStore("all")); t.oncomplete = () => done(r?.result); t.onerror = t.onabort = () => fail(t.error); });
+  return new Promise((done, fail) => {
+    const t = db.transaction("all", mode), r = work(t.objectStore("all")), over = (then) => () => { running.delete(t); then(); }; running.add(t);
+    t.oncomplete = over(() => done(r?.result)); t.onerror = t.onabort = over(() => fail(t.error));
+    if (!r || r instanceof IDBRequest) t.commit?.(); // nothing more is coming, so it ends by itself
+  });
 }
+// Safari puts a page that is left to sleep as it stands. What it had begun would never end, and every other page of the tool would wait for it.
+addEventListener("pagehide", () => { for (const t of running) try { t.abort(); } catch { /* it is ending already */ } });
 const quiet = (p) => p.catch(() => undefined); // a private window or a full disk: the page works, it only forgets
 /** Gives nothing when there was no room. */
 export const keep = (key, value) => quiet(run("readwrite", (s) => s.put(value, key)));

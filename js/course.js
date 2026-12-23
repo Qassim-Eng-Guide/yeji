@@ -42,6 +42,7 @@ export async function store(anew) {
   return done;
 }
 addEventListener("visibilitychange", () => { if (document.hidden) store(); });
+addEventListener("pageshow", (e) => { if (e.persisted) shelf().then(save); }); // the reader came back to a page that was asleep: others may have changed the list
 /** The reader's own wish: this course stays in this browser until they delete it. */
 export async function keepHere() {
   const { course } = state; course.kept = true; let whole = await store(true); const done = whole && state.shelf.some((c) => c.id === course.id); if (!done) course.kept = false;
@@ -66,7 +67,7 @@ export const shelf = async () => listed(await recall("courses"));
 /** Opens the course whose name is in the address, and otherwise a new one: what was opened before is never shown unasked. */
 export async function begin() {
   const want = location.hash.slice(1), named = /^\w{8,16}$/.test(want), before = tab.id, held = (await navigator.locks?.query?.().catch(() => null))?.held.map((l) => l.name.replace(/^yeji-/, "")); hold(state.course.id, named && want, before);
-  listed(await sweep(new Set([want, before, state.course.id, ...(held || [])]), held ? 0 : 12 * 3600 * 1000)); if (want === "example") return sample();
+  const swept = sweep(new Set([want, before, state.course.id, ...(held || [])]), held ? 0 : 12 * 3600 * 1000).then(listed); await Promise.race([swept, new Promise((next) => setTimeout(next, 5000))]); if (want === "example") return sample(); // (the page never waits long for what is kept)
   const old = named && (await recall(`course-${want}`)), { course } = state, faster = course.decks.length + course.papers.length > 0; // (the reader may have chosen files already)
   if (old && !faster) {
     Object.assign(course, { missed: {} }, old, { kept: state.shelf.some((c) => c.id === want) }); state.named = true; tab.id = want;
