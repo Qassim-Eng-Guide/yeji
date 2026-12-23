@@ -1,348 +1,170 @@
-// The tool: slides and past papers in, the slides worth studying out.
+// The tool, one step at a time: slides, past exams, and what came of them.
 
-import { $, el, count, size, letters, direction, wordsOn } from "./words.js";
-import { questionsOf, questionsText } from "./questions.js";
-import { slidesOf, prepare, link, merge } from "./match.js";
-import { order, selfTest } from "./rank.js";
+import { $, el, aria, count, size } from "./words.js";
+import { state, news, begin, go, forget, save, add, paste, remove, unlock, rewrite, waiting, top, next, cardsOf, tested, units, marks, pick, picture, keyOf, nameOf, unitOf, headOf, stayAwake, warm } from "./course.js";
+import { bubble, slideView, questionView, answerOf, fromOf, toast } from "./show.js";
+import { quizStart, playing, alone } from "./quiz.js";
 import { Sheet } from "./bubbles.js";
-import { keep, recall, drop } from "./store.js";
 
-const PROMPT = `اكتب أسئلة الاختبار الموجودة في الصور كما هي، بدون تغيير ولا حذف ولا شرح، بهذا الشكل بالضبط:
+const { course } = state, VIEWS = ["slides", "papers", "result"]; let view = "", stale = true, unit = "";
+const put = (box, ...kids) => box.replaceChildren(...kids.flat().filter(Boolean)), fill = (id, ...kids) => put($(id), ...kids), say = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
 
-1- نص السؤال
-أ) الخيار الأول
-✓ ب) الخيار المحدد في الصورة
-ج) الخيار الثالث
-د) الخيار الرابع
+// ---- from step to step ----------------------------------------------------------------
 
-ضع علامة ✓ قبل الخيار المحدد في الصورة فقط، وإن لم يكن محددًا فلا تضع علامة ولا تخمّن. اترك سطرًا فارغًا بين كل سؤال والذي بعده.`;
-
-let base = null, result = null, turn = 0, last = 0, demo = false, shelf = []; // shelf: the saved courses, the latest first
-const files = () => import("./files.js"), id = () => `${Date.now().toString(36)}${(last++).toString(36)}`;
-const blank = () => ({ id: id(), name: "", decks: [], papers: [], picks: {}, done: {}, budget: 0 }), course = blank();
-const percent = (a, b) => `${Math.round((100 * a) / b)}%`;
-
-// ---- small things ---------------------------------------------------------------------
-
-let toastTimer;
-function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3200); }
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); } catch { const a = el("textarea", { value: text }); document.body.append(a); a.select(); document.execCommand("copy"); a.remove(); }
-  toast("انتسخ");
+function open(name, how) {
+  if (name === "result" && !(course.decks.length && course.papers.length)) name = course.decks.length ? "papers" : "slides";
+  if (how && name !== view) history[`${how}State`]({ view: name }, ""); view = name; for (const v of VIEWS) $(`view-${v}`).hidden = v !== name;
+  drawSteps(); if (name === "result") drawResult(); alone(name === "result" && tab() === "quiz" && playing()); if (how === "push") { scrollTo(0, 0); $(`view-${name}`).querySelector("h1").focus({ preventScroll: true }); }
 }
-let saver;
-function save() { clearTimeout(saver); saver = setTimeout(store, 500); }
-async function store() {
-  clearTimeout(saver);
-  const decks = course.decks.filter((d) => d.doc), papers = course.papers.filter((p) => p.text); if (demo || !(decks.length || papers.length)) return;
-  await keep(`course-${course.id}`, { ...course, decks: decks.map(({ id, name, size, pdf, password, secret, doc }) => ({ id, name, size, pdf, secret: !!(password || secret), doc })), papers: papers.map(({ id, name, text, photo }) => ({ id, name, text, photo })) });
-  if (!shelf.some((c) => c.id === course.id)) { navigator.storage?.persist?.().catch(() => {}); history.replaceState(null, "", `#${course.id}`); }
-  shelf = [{ id: course.id, name: course.name }, ...shelf.filter((c) => c.id !== course.id)]; await keep("courses", shelf); drawShelf();
+function drawSteps() {
+  const done = { slides: course.decks.some((d) => d.doc), papers: course.papers.some((p) => p.questions.length), result: !!state.result };
+  for (const b of $("steps").querySelectorAll("button")) { const v = b.dataset.view; b.classList.toggle("on", done[v]); aria(b, "current", v === view ? "step" : null); b.disabled = (v === "result" && !(course.decks.length && course.papers.length)) || (v === "papers" && !course.decks.length && !course.papers.length); }
 }
-addEventListener("visibilitychange", () => { if (document.hidden) store(); });
-/** Another course, a new one, or the sample: each opens on a fresh page. */
-async function go(where) { await store(); location.hash = where; location.reload(); }
-function drawShelf() {
-  const others = shelf.filter((c) => c.id !== course.id), full = course.decks.length + course.papers.length > 0;
-  $("shelf").hidden = !demo && !others.length && !full;
-  $("shelf").replaceChildren(...[demo && el("span", {}, "هذا مثال على مادة مخترعة."), !demo && others.length > 0 && el("span", {}, "موادك:"), ...(demo ? [] : others.map((c) => el("button", { className: "oval small", onclick: () => go(c.id) }, c.name || "بدون اسم"))), (demo || full) && el("button", { className: demo ? "oval small" : "link", onclick: () => go(demo ? "" : "new") }, demo ? "ابدأ بمادتك" : "مادة جديدة")].filter(Boolean));
-}
-/** Leaves the sample as soon as someone brings files of their own. */
-function own() { if (!demo) return; demo = false; Object.assign(course, blank()); base = result = null; $("course").value = ""; history.replaceState(null, "", "#new"); drawFiles(); show(); }
-
-let lock = null, awake = 0; // the screen stays on while files are read or written
-async function stayAwake(on) { awake += on ? 1 : -1; if (awake && !lock) lock = await navigator.wakeLock?.request("screen").catch(() => null); else if (!awake) { lock?.release().catch(() => {}); lock = null; } }
-
-// ---- pictures of slides, drawn when they come near the screen --------------------------
-
-const shown = new Map(), queue = []; // slide key -> address of its picture
-let busy = false;
-const keyOf = (slide) => `${base.decks[slide.file].id}:${slide.page}`;
-async function picture(slide, width) {
-  if (base.pictures?.has(slide)) return base.pictures.of(slide, width);
-  const { textSlide, ready } = await import("./draw.js"); await ready();
-  return textSlide(slide, width);
-}
-async function pump() {
-  if (busy) return; busy = true;
-  while (queue.length) {
-    const box = queue.pop(); if (!box.near || !box.isConnected || box.done) continue;
-    try { const key = box.key; let url = shown.get(key); if (!url) { url = URL.createObjectURL(await picture(box.slide, 960)); shown.set(key, url); } if (box.key === key) box.put(url); } catch (error) {
-      box.lastChild.textContent = "ما قدرت أعرض هذا السلايد"; box.done = true;
-      if (/NotReadable|NotFound/.test(error?.name)) { base.decks[box.slide.file].file = null; drawFiles("deck"); refresh(); } // moved or changed since it was chosen: its text stays, and the reader is told
-    }
-  }
-  busy = false;
-}
-const near = new IntersectionObserver((list) => { for (const { target, isIntersecting } of list) { target.near = isIntersecting; if (isIntersecting && !target.done) { queue.push(target); pump(); } } }, { rootMargin: "500px" });
-function pic(slide, set = {}) {
-  const { bare, ...rest } = set, tag = set.onclick ? "button" : "div", key = keyOf(slide), sign = !bare && el("small", {}, [nameOf(slide), fileOf(slide)].filter(Boolean).join("، "));
-  if (!base.pictures?.has(slide)) { const { title, body } = wordsOn(slide); return el(tag, { className: "pic words", dir: direction(slide.text), ...rest }, sign, el("strong", {}, title), el("span", {}, body)); }
-  const box = el(tag, { className: "pic", ...rest }, sign, el("span", {}, "أرسم السلايد")); if (slide.ratio) box.style.aspectRatio = slide.ratio;
-  Object.assign(box, { slide, key, done: false, put(url) { box.done = true; box.lastChild.replaceWith(el("img", { src: url, alt: `سلايد ${slide.page}: ${headOf(slide)}`, decoding: "async" })); near.unobserve(box); } });
-  if (shown.has(key)) box.put(shown.get(key)); else near.observe(box);
-  return box;
-}
-const nameOf = (slide) => `سلايد ${slide.page}`, fileOf = (slide) => (base.decks.length > 1 ? base.decks[slide.file].name.replace(/\.[^.]+$/, "") : "");
-const headOf = (slide) => slide.text.split("\n").find((l) => l.trim())?.replace(/[|*]/g, " ").trim().slice(0, 80) || "بدون كلام";
-const unitOf = (slide) => [...new Set([base.units[slide.unit]?.name, fileOf(slide)])].filter(Boolean).join("، ");
+for (const [k, b] of [...$("steps").querySelectorAll("button")].entries()) { b.querySelector(".bubble").replaceWith(bubble(k + 1)); b.onclick = () => open(b.dataset.view, "push"); }
+$("to-papers").onclick = () => open("papers", "push"); $("to-result").onclick = () => open("result", "push"); $("back-papers").onclick = () => open("papers", "push");
+addEventListener("popstate", (e) => { if (e.state?.view) open(e.state.view); });
+addEventListener("hashchange", () => { // another course is another page; an earlier step of this one, from before it had its own address, is not
+  const want = location.hash.slice(1), kept = state.shelf.some((c) => c.id === course.id); if (want === course.id) return;
+  if (kept && history.state?.view && (!want || want === "new")) history.replaceState(history.state, "", `#${course.id}`); else location.reload();
+});
 
 // ---- files ----------------------------------------------------------------------------
 
-function row(item, kind) {
-  const list = kind === "deck" ? course.decks : course.papers, remove = () => { item.stop?.abort(); list.splice(list.indexOf(item), 1); if (kind === "deck") drop(`file-${item.id}`); drawFiles(kind); refresh(); };
-  const title = kind === "deck" ? el("b", {}, item.name) : el("b", {}, el("input", { value: item.name, className: "title", maxLength: 60, ariaLabel: "اسم النموذج", oninput: (e) => { item.name = e.target.value.trim() || "نموذج"; save(); later(); } }));
-  const [say, look] = sayOf(item, kind), state = el("p", { className: look }, say), side = el("div", { className: "side" });
-  if (kind === "paper" && !item.reading && !item.error) side.append(el("button", { className: "link", ariaExpanded: !!item.open, onclick: () => { item.open = !item.open; item.row = null; drawFiles(kind); if (item.open) $(`text-${item.id}`).focus(); } }, item.open ? "تم" : "راجعها"));
-  side.append(el("button", { className: "link", onclick: remove }, item.reading ? "أوقف" : "شيله"));
-  const li = el("li", {}, title, state, side);
-  if (item.reading) { const bar = el("progress", item.of ? { max: item.of, value: item.at } : {}); li.append(bar); item.tick = () => { state.textContent = item.reading; if (item.of) { bar.max = item.of; bar.value = item.at; } }; }
-  if (item.locked) { const input = el("input", { type: "password", className: "field", placeholder: "كلمة مرور الملف", ariaLabel: "كلمة مرور الملف", autocomplete: "off" }), go = () => { item.password = input.value; read(item, kind); }; input.onkeydown = (e) => { if (e.key === "Enter") go(); }; li.append(el("div", { className: "row" }, input, el("button", { className: "oval small", onclick: go }, "افتح"))); }
-  if (item.open) {
-    const area = el("textarea", { id: `text-${item.id}`, value: item.text, dir: "auto", spellcheck: false, ariaLabel: `أسئلة ${item.name}`, placeholder: "1- نص السؤال\nأ) خيار\n✓ ب) الخيار الصحيح\nج) خيار\nد) خيار\n\n2- السؤال الثاني..." });
-    let wait; area.oninput = () => { item.text = area.value; clearTimeout(wait); wait = setTimeout(() => { item.questions = questionsOf(item.text); [state.textContent, state.className] = sayOf(item, kind); refresh(); }, 600); };
-    li.append(area); item.row = li; // stays as it is while someone is writing in it
-  }
-  return li;
-}
 /** What the line under a file says, and whether something is wrong. */
 function sayOf(item, kind) {
-  if (item.error) return [item.error, "bad"];
-  if (item.reading) return [item.reading, ""];
+  if (item.error) return [item.error, "bad"]; if (item.reading) return [item.reading, ""];
   if (kind === "deck") return [[count(item.doc.pages.length, "slide"), size(item.size), item.pdf && !item.file ? "اختره مرة ثانية عشان تظهر صوره" : ""].filter(Boolean).join("، "), ""];
-  if (!item.text.trim()) return ["الصق الأسئلة هنا، أو اكتبها", ""];
-  const all = item.questions.length, right = item.questions.filter((q) => q.answer).length;
-  return all ? [`${count(all, "question")}${right === all ? " بأجوبتها" : right ? `، ${right} منها بأجوبتها` : " بدون أجوبة"}${item.photo ? ". مقروءة من صورة، راجعها" : ""}`, ""] : ["ما لقيت أسئلة في هذا النص", "bad"];
+  const all = item.questions.length, known = item.questions.filter((q) => q.answer).length; if (!all) return [item.text.trim() ? "ما لقيت أسئلة في هذا النص" : "ما فيه أسئلة للحين", item.text.trim() ? "bad" : ""];
+  return [`${count(all, "question")}${known === all ? " بأجوبتها" : known ? `، ${known} منها بأجوبتها` : " بدون أجوبة"}${item.old ? ". إذا هو ملف أو صور، حطه مرة ثانية عشان تطلع أسئلته مقصوصة من ورقته" : ""}`, ""];
 }
-/** Draws one list, or both. The other list stays untouched: someone may be writing in it. */
-function drawFiles(kind) {
-  if (kind !== "paper") $("deck-list").replaceChildren(...course.decks.map((d) => row(d, "deck")));
-  if (kind !== "deck") $("paper-list").replaceChildren(...course.papers.map((p) => (p.open && p.row && !p.reading && !p.error ? p.row : row(p, "paper"))));
-  $("example").hidden = course.decks.length + course.papers.length > 0;
-  $("wipe").hidden = demo || !$("example").hidden; drawShelf();
+function row(item, kind, acts = true) {
+  const [text, look] = sayOf(item, kind), line = el("p", { className: look }, text), li = el("li", {}, el("b", { dir: "auto" }, item.name), line);
+  if (acts) li.append(el("div", { className: "side" }, kind === "paper" && !item.reading && !item.error && el("button", { className: "link", onclick: () => showPaper(item) }, "شف الأسئلة"), el("button", { className: "link", ariaLabel: `${item.reading ? "أوقف" : "شيل"} ${item.name}`, onclick: () => remove(item, kind) }, item.reading ? "أوقف" : "شيله")));
+  if (item.reading) { const bar = el("progress", { max: item.of || 1, value: item.at || 0, ariaLabel: item.name, hidden: !item.of }); li.append(bar); Object.assign(li, { item, tick() { line.textContent = item.reading; bar.hidden = !item.of; if (item.of) { bar.max = item.of; bar.value = item.at; } } }); }
+  if (item.locked && acts) { const input = el("input", { type: "password", className: "field", placeholder: "كلمة مرور الملف", ariaLabel: "كلمة مرور الملف", autocomplete: "off" }), send = () => input.value && unlock(item, kind, input.value); input.onkeydown = (e) => { if (e.key === "Enter") send(); }; li.append(el("div", { className: "row" }, input, el("button", { className: "alt", onclick: send }, "افتحه"))); }
+  return li;
+}
+function drawFiles() {
+  const { decks, papers } = course, usable = (list) => list.some((f) => f.reading || f.doc || f.questions?.length), typing = document.activeElement?.type === "password" && document.activeElement.value;
+  if (!typing) { fill("deck-list", decks.map((d) => row(d, "deck"))); fill("paper-list", papers.map((p) => row(p, "paper"))); } // (nobody loses a password half written)
+  for (const [id, list, first, more] of [["slides", decks, "اختر السلايدات", "أضف ملف ثاني"], ["papers", papers, "اختر الاختبارات", "أضف اختبار ثاني"]]) { const label = $(`${id}-label`); label.textContent = list.length ? more : first; label.className = usable(list) ? "alt" : "go"; label.parentElement.classList.toggle("small", list.length > 0); }
+  $("to-papers").hidden = !usable(decks); $("to-result").hidden = !usable(papers) || !usable(decks); $("first-time").hidden = decks.length + papers.length > 0; $("demo").hidden = !state.demo; drawShelf(); drawSteps(); if (view === "result") drawResult();
+}
+for (const [id, kind] of [["slides", "deck"], ["papers", "paper"]]) {
+  $(id).onchange = (e) => { const list = [...e.target.files]; e.target.value = ""; add(kind, list); };
+  const zone = document.querySelector(`[data-for=${id}]`); zone.ondragover = (e) => { e.preventDefault(); zone.classList.add("over"); }; zone.ondragleave = () => zone.classList.remove("over"); zone.ondrop = (e) => { e.preventDefault(); zone.classList.remove("over"); add(kind, e.dataTransfer.files); };
+}
+addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => e.preventDefault());
+$("paste").onclick = () => showPaper(paste()); $("example").onclick = () => go("example"); $("leave-demo").onclick = () => go("new");
+
+/** The questions of one paper as they were cut out of it, or its text, for whoever wants to correct it. */
+function showPaper(paper, writing = !paper.questions.length) {
+  const box = $("asked"), name = el("input", { className: "name", value: paper.name, maxLength: 60, ariaLabel: "اسم الاختبار", autocomplete: "off", oninput: () => { paper.name = name.value.trim() || "اختبار"; stale = true; save(); } });
+  const area = writing && el("textarea", { value: paper.text, dir: "auto", spellcheck: false, ariaLabel: "الأسئلة", placeholder: "1- نص السؤال\nأ) خيار\n✓ ب) الخيار الصحيح\nج) خيار\nد) خيار\n\n2- السؤال الثاني" });
+  const done = () => { if (area && area.value !== paper.text) rewrite(paper, area.value); if (!paper.text.trim() && !paper.questions.length) remove(paper, "paper"); box.close(); drawFiles(); };
+  put(box, el("h2", { id: "asked-head", className: "unseen" }, "أسئلة الاختبار"), name,
+    el("p", { className: "quiet" }, writing ? "كل سؤال برقمه، وكل خيار في سطر، وعلامة ✓ قبل الجواب الصحيح." : paper.questions.some((q) => q.cut !== undefined) ? "مقصوصة من الورقة نفسها." : "بنفس نص الملف."),
+    writing ? area : el("ol", { className: "pile" }, paper.questions.map((q) => { const one = { ...q, cut: q.cut === undefined ? null : paper.cuts[q.cut] }, words = answerOf(one); return el("li", {}, questionView(one), words && el("p", { className: "from" }, `الجواب: ${words}`)); })),
+    el("div", { className: "stack" }, el("button", { className: "go", onclick: done }, writing ? "احفظ الأسئلة" : "تم"), !writing && el("button", { className: "link", onclick: () => showPaper(paper, true) }, "عدّل النص")));
+  box.oncancel = (e) => { e.preventDefault(); done(); }; if (!box.open) box.showModal(); box.scrollTop = 0; if (area) area.focus();
 }
 
-async function read(item, kind) {
-  Object.assign(item, { error: "", locked: false, reading: "أفتح الملف", at: 0, of: 0, stop: new AbortController() }); drawFiles(kind);
-  const { signal } = item.stop, began = performance.now(), tell = (at, of, photo) => {
-    item.at = at; item.of = of; const left = ((performance.now() - began) / at) * (of - at) / 60000;
-    item.reading = `${photo ? "أقرأ الصور" : "قرأت"} ${at} من ${of}${at > 12 && left > 1.2 ? `، باقي تقريبًا ${count(Math.round(left), "minute")}` : ""}`; item.tick?.();
-  };
-  stayAwake(true);
-  try {
-    const { readSlides, readPaper } = await files();
-    if (kind === "deck") {
-      const doc = await readSlides(item.file, { signal, password: item.password, onPage: (at, of, _, photo) => tell(at, of, photo) });
-      if (signal.aborted) return;
-      item.doc = { pages: doc.pages.map(({ number, blocks, width, height }) => ({ number, blocks, ratio: width && height ? Math.round((1000 * width) / height) / 1000 : 0 })) };
-      if (!item.doc.pages.length) throw new Error("ما لقيت سلايدات في الملف");
-      base = null; if (!item.password) keep(`file-${item.id}`, item.file); // a locked file is asked for again: passwords are never kept
-    } else {
-      let text = "";
-      for (const [k, file] of item.files.entries()) {
-        const got = await readPaper(file, { signal, password: item.password, onPage: (at, of) => { if (item.files.length === 1) tell(at, of); } });
-        if (signal.aborted) return;
-        text += `${text ? "\n\n" : ""}${got.text}`; item.photo ||= got.photo; if (item.files.length > 1) tell(k + 1, item.files.length, true);
-      }
-      const questions = questionsOf(text); Object.assign(item, { questions, text: questions.length ? questionsText(questions) : text, open: item.photo || !questions.length, files: null, row: null });
-      if (item.photo) $("photo-tips").open = true;
-    }
-    item.reading = "";
-  } catch (error) { item.reading = ""; item.locked = error.code === "password"; item.error = item.locked && item.password ? "كلمة المرور غير صحيحة" : error.code ? error.message : `ما قدرت أقرأ الملف (${String(error.message || error).slice(0, 80)})`; }
-  stayAwake(false); drawFiles(kind); refresh();
-}
-const isPicture = (f) => f.type.startsWith("image/") || /\.(?:jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name), bareName = (f) => f.name.replace(/\.[^.]+$/, "");
-function add(kind, list) {
-  list = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); if (!list.length) return; own();
-  if (kind === "deck") {
-    for (const file of list) {
-      const old = course.decks.find((d) => d.name === file.name && d.size === file.size);
-      if (old?.doc) { if (old.file) toast("هذا الملف موجود"); else { old.file = file; base = null; if (old.secret) chain(() => read(old, "deck")); else keep(`file-${old.id}`, file); } refresh(); continue; }
-      const deck = { id: id(), name: file.name, size: file.size, pdf: /\.pdf$/i.test(file.name) || file.type === "application/pdf", file, reading: "ينتظر دوره" }; course.decks.push(deck); chain(() => read(deck, "deck"));
-    }
-    if (!course.name && list.length === 1) { course.name = bareName(list[0]).replace(/[_-]+/g, " ").trim().slice(0, 80); $("course").value = course.name; }
-  } else {
-    const pictures = list.filter(isPicture), groups = [...list.filter((f) => !isPicture(f)).map((f) => [f]), ...(pictures.length ? [pictures] : [])];
-    for (const group of groups) { const paper = { id: id(), name: isPicture(group[0]) ? `نموذج ${course.papers.length + 1}` : bareName(group[0]).slice(0, 60), files: group, text: "", questions: [], reading: "ينتظر دوره" }; course.papers.push(paper); chain(() => read(paper, "paper")); }
-  }
-  drawFiles(kind);
-}
-let line = Promise.resolve(); // one file at a time: phones cannot do more
-const chain = (work) => { line = line.then(work, work); };
+// ---- the result -----------------------------------------------------------------------
 
-// ---- from files to a result -----------------------------------------------------------
+let sheet = null, seen = false; // `seen`: the result was shown once; until then it waits for all the files
+function drawResult() {
+  if (view !== "result") return; const { trouble } = state, busy = waiting(), result = busy.length && !seen ? null : state.result;
+  $("wait").hidden = !!result || (!!trouble && !busy.length) || !(busy.length || state.say); $("trouble").hidden = !!result || !trouble || busy.length > 0; $("outcome").hidden = !result; $("trouble-say").textContent = trouble; $("peek").hidden = !busy.length || !state.result;
+  $("wait-say").textContent = busy.length ? "خل الصفحة مفتوحة لين تخلص." : state.say; say("more-say", result && busy.length ? "أقرأ ملف جديد، والنتيجة تتحدث لحالها." : "");
+  if (!result) { stale = true; fill("wait-list", busy.map((f) => row(f, "", false))); if (!busy.length && !state.say && !trouble) { const empty = course.papers.length > 0; $("trouble").hidden = false; $("trouble-say").textContent = empty ? "ما فيه أسئلة مقروءة للحين. تأكد من ملفات الاختبارات." : ""; } return; }
+  seen = true; fill("wait-list"); $("refile").hidden = !course.decks.some((d) => d.doc && d.pdf && !d.file && !d.reading); if (!stale) return; stale = false;
+  const { asks, lost, asked, papers } = result, y = scrollY, all = asks.length, total = state.base.slides.length;
+  $("course").value = course.name; $("result-say").textContent = `${count(all - lost, "question")} من ${count(papers.length, "exam")}، ${all - lost === 1 ? "جا" : "كلها جت"} من ${count(asked, "slide")}${asked <= total / 2 ? " بس" : ""}. المادة كلها ${count(total, "slide")}.`;
+  const open = asks.filter((a) => a.slide >= 0 && !a.sure && !a.pick), rows = units().filter((u) => u.questions); if (!rows.some((u) => `${u.id}` === unit)) unit = "";
+  fill("unsure", open.length > 0 && el("span", {}, `${count(open.length, "question")} ${open.length === 1 ? "يبي" : "تبي"} تأكيدك: ${open.length === 1 ? "هل هذا سلايده" : "هل هذي سلايداتها"}؟ `), open.length > 0 && el("button", { className: "link", onclick: () => choose(open[0], open) }, open.length === 1 ? "راجعه" : "راجعها")); $("unsure").hidden = !open.length;
+  fill("unit", el("option", { value: "" }, "كل المحاضرات"), rows.map((u) => el("option", { value: u.id, selected: `${u.id}` === unit }, `${u.name} (${u.questions})`))); $("unit").hidden = rows.length < 2;
+  drawStudy(); drawAlike(); drawFacts(); showTab(tab()); if (y) requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, y)));
+}
+function drawStudy() {
+  const list = top().filter(({ slide }) => !unit || slide.unit === +unit), lost = unit ? [] : state.result.asks.filter((a) => a.slide < 0);
+  fill("study-list", list.map(({ slide, times }) => {
+    const key = keyOf(slide), tick = el("button", { className: "tick", ariaPressed: !!course.done[key], onclick: () => { if (course.done[key]) delete course.done[key]; else course.done[key] = 1; aria(tick, "pressed", !!course.done[key]); li.classList.toggle("done", !!course.done[key]); save(); progress(); } }, bubble(""), "ذاكرته");
+    const li = el("li", { id: `slide-${slide.id}`, className: course.done[key] ? "done" : "" }, el("header", {}, el("h2", {}, nameOf(slide)), el("p", {}, unitOf(slide)), times > 1 && el("em", {}, `جا ${count(times, "time")}`)), slideView(slide), cardsOf(slide.id).map(pasted), tick); return li;
+  }), lost.length > 0 && el("li", { className: "strays" }, el("header", {}, el("h2", {}, `${count(lost.length, "question")} ما لقيت ${lost.length === 1 ? "له" : "لها"} سلايد`), el("button", { className: "link", onclick: () => choose(lost[0], lost) }, lost.length === 1 ? "اختر سلايده" : "اختر سلايداتها")), lost.map(pasted)));
+  progress();
+}
+/** A question under its slide; pressing it shows it as it stood on its paper, and lets it be moved. */
+function pasted(q) { const words = answerOf(q), open = q.slide >= 0 && q.all?.every((a) => !a.sure && !a.pick); return el("article", { className: "pasted" }, questionView(q), el("p", { className: "from" }, el("span", {}, words && el("b", {}, `الجواب: ${words}`), fromOf(q), open && el("em", {}, "سلايده غير مؤكد")), el("button", { className: "dots", ariaLabel: "أصل السؤال، وتغيير سلايده", onclick: () => look(q) }))); }
+const progress = () => { const list = top(), n = list.filter(({ slide }) => course.done[keyOf(slide)]).length; say("done-say", n ? (n === list.length ? "ذاكرتها كلها. جرب «اختبر نفسك»." : `ذاكرت ${n} من ${list.length}`) : ""); };
+function drawAlike() { const { slides } = next(); $("alike").hidden = !slides.length; $("alike-say").textContent = `${count(slides.length, "slide")} تشبهها`; if ($("alike").open) fill("alike-list", slides.map((s) => el("li", {}, slideView(s, { caption: true })))); else fill("alike-list"); }
+function drawFacts() {
+  const rows = units(), most = Math.max(1, ...rows.map((r) => r.questions)), { n } = next(); $("test-say").textContent = tested(n);
+  fill("units", rows.length > 1 && el("table", {}, el("thead", {}, el("tr", {}, ["المحاضرة", "سلايداتها", "جا منها", "الأسئلة"].map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map((r) => el("tr", {}, el("th", { scope: "row", dir: "auto" }, r.name, el("i", { style: `width:${(100 * r.questions) / most}%` })), el("td", {}, r.slides), el("td", {}, r.asked), el("td", {}, r.questions))))));
+  sheet ??= new Sheet($("sheet"), (k) => { const s = state.base.slides[k], hits = state.result.asks.filter((a) => a.slide === k).length; return `${nameOf(s)}: ${headOf(s)}${hits ? ` (جا ${count(hits, "time")})` : ""}`; }, $("sheet-note"), (k) => document.getElementById(`slide-${k}`)?.scrollIntoView({ block: "start" }));
+  aria($("sheet"), "label", `سلايدات المادة. المظلل منها جت منه أسئلة: ${top().map(({ slide }) => slide.page).join("، ")}`); sheet.set(state.base.slides.length, marks());
+}
+$("refile").querySelector("button").onclick = () => $("slides").click(); $("peek").onclick = () => { seen = true; drawResult(); }; $("alike").ontoggle = drawAlike; $("unit").onchange = (e) => { unit = e.target.value; drawStudy(); }; $("course").oninput = (e) => { course.name = e.target.value.trim(); save(); };
 
-const breathe = () => new Promise((next) => setTimeout(next));
-let timer; const later = () => { clearTimeout(timer); timer = setTimeout(show, 700); };
-const working = (text) => { $("working").hidden = !text; $("working").textContent = text || ""; };
+const TABS = ["study", "quiz"], tab = () => history.state?.tab || "study";
+function showTab(name) {
+  for (const t of TABS) { const b = $(`tab-${t}`); aria(b, "selected", t === name); b.tabIndex = t === name ? 0 : -1; $(t).hidden = t !== name; }
+  if (name === "quiz" && !playing()) quizStart($("quiz")); alone(name === "quiz" && playing());
+}
+for (const t of TABS) { $(`tab-${t}`).onclick = () => { history.replaceState({ ...history.state, tab: t }, ""); showTab(t); }; $(`tab-${t}`).onkeydown = (e) => { if (/^Arrow(?:Left|Right)$/.test(e.key)) { const other = $(`tab-${TABS.find((x) => x !== t)}`); other.click(); other.focus(); } }; }
 
-async function refresh() {
-  const mine = ++turn, decks = course.decks.filter((d) => d.doc && !d.reading), papers = course.papers.filter((p) => p.questions?.length && !p.reading);
-  save();
-  if (!decks.length || !papers.length) { result = null; show(); return working(decks.length && !course.papers.length ? "باقي أسئلة السنوات السابقة، وتطلع لك النتيجة." : ""); }
-  const key = decks.map((d) => `${d.id}${d.file ? "+" : ""}`).join();
-  if (base?.key !== key) {
-    working("أرتب السلايدات"); await breathe();
-    const list = decks.map((d) => ({ name: d.name, doc: d.doc })), { slides, units } = slidesOf(list), { Pictures } = await files().catch(() => ({}));
-    if (mine !== turn) return;
-    base?.pictures?.close(); base = { key, decks, slides, units, ready: prepare(list, slides), links: new Map(), pictures: Pictures ? new Pictures(decks) : null };
-  }
-  const place = new Map(base.slides.map((s) => [keyOf(s), s.id])), asks = [], all = papers.reduce((n, p) => n + p.questions.length, 0); let pause = performance.now();
-  for (const paper of papers) for (const q of paper.questions) {
-    const text = `${q.text}|${q.answer || q.options.join()}`; let found = base.links.get(text);
-    if (!found) { found = link(base.ready, q); base.links.set(text, found); }
-    const name = `${paper.id}|${q.text.slice(0, 90)}`, pick = course.picks[name], slide = pick === "none" ? -1 : place.get(pick) ?? (found.found ? found.list[0].id : -1);
-    asks.push({ ...q, paper, name, from: `${paper.name} س${q.n}`, list: found.list, sure: found.sure, pick, slide });
-    if (performance.now() - pause > 60) { working(`أربط الأسئلة بسلايداتها: ${asks.length} من ${all}`); await breathe(); if (mine !== turn) return; pause = performance.now(); }
-  }
-  const lists = papers.map((p) => asks.filter((a) => a.paper === p && a.slide >= 0).map((a) => a.slide)), hits = lists.flat();
-  if (!hits.length) { result = null; show(); return working("ما لقيت لأي سؤال سلايد. تأكد إن السلايدات والاختبارات لنفس المادة."); }
-  const ranked = order(base.slides, hits), test = selfTest(base.slides, lists);
-  if (mine !== turn) return;
-  result = { asks, papers, ranked, test, asked: ranked.filter((r) => r.asked).length, lost: asks.length - hits.length };
-  working(""); show();
-}
+// ---- one question ---------------------------------------------------------------------
 
-function chosen() {
-  const { ranked, asked, test } = result; let n = course.budget;
-  if (!n && test) { n = test.curve.findIndex((c) => c >= 0.8 * test.total); if (n < 0) n = ranked.length; }
-  n = Math.max(asked, Math.min(ranked.length, n || Math.round(asked * 2.2)));
-  return { n, next: ranked.slice(asked, n).map((r) => base.slides[r.id]).sort((a, b) => a.id - b.id) };
+/** The question on its own piece of paper, uncut by the narrow screen. */
+function look(q) {
+  const box = $("viewer"), { cut } = q, url = cut && URL.createObjectURL(new Blob([cut.jpeg], { type: "image/jpeg" })), least = cut && Math.round((cut.w * 13) / cut.high), number = [].concat(q.all || q).map((a) => `${a.paper.name}، سؤال ${a.no ?? a.n}`);
+  put(box, el("h2", {}, cut ? "من الورقة نفسها" : "السؤال"), cut ? el("div", { className: "strip", dir: cut.rtl ? "rtl" : "ltr", tabIndex: 0 }, el("img", { src: url, alt: q.text, style: `min-width:${least}px` })) : questionView(q), el("p", { className: "from" }, [...new Set(number)].map((n) => el("span", {}, n))),
+    el("div", { className: "stack" }, el("button", { className: "go", onclick: () => box.close() }, "تم"), el("button", { className: "link", onclick: () => { box.close(); choose(q); } }, q.slide < 0 ? "اختر سلايده" : "مو من هذا السلايد؟ غيّره")));
+  box.onclose = () => url && URL.revokeObjectURL(url); box.showModal();
 }
-const cardsOf = (slideId) => merge(result.asks.filter((a) => a.slide === slideId));
-const tested = (n) => { const { test } = result; return test ? `اختبرت الأداة نفسها: أخفت كل نموذج، ورتبت السلايدات من باقي النماذج، وأول ${n} سلايد كان فيها جواب ${test.curve[Math.min(n, test.curve.length - 1)]} من ${count(test.total, "question")} مخفي (${percent(test.curve[Math.min(n, test.curve.length - 1)], test.total)}).` : ""; };
-
-// ---- what is on the page --------------------------------------------------------------
-
-let sheet = null, first = true;
-function question(ask, tools = true) {
-  const box = el("div", { className: "q", dir: direction(ask.text) }, el("h4", {}, ask.text)), marks = letters(ask.text);
-  if (ask.options.length) box.append(el("ol", {}, ask.options.map((o, k) => el("li", { className: k === ask.right ? "on" : "", onclick: (e) => { if (!$("step-result").classList.contains("hide") || box.classList.contains("seen") || ask.right < 0) return; box.classList.add("seen"); if (k !== ask.right) e.currentTarget.classList.add("wrong"); } }, el("i", {}, marks[k]), el("span", {}, o)))));
-  if (ask.right < 0 && ask.answer) box.append(el("p", { className: "right" }, `الجواب: ${ask.answer}`));
-  if (tools) box.append(el("p", { className: "from" }, [].concat(ask.from).join("، "), ask.answer && el("button", { className: "link reveal", onclick: () => box.classList.add("seen") }, "أظهر الجواب"), el("button", { className: "link", onclick: () => choose(ask) }, "مو من هذا السلايد؟")));
-  return box;
+/** Which slide does it belong to? One question, or all the doubtful ones in turn. */
+function choose(q, list = null) {
+  const box = $("chooser"), { slides, decks } = state.base, at = list ? list.indexOf(q) : 0, slide = slides[q.slide];
+  const turn = () => { const more = list?.slice(at + 1).find((a) => !course.picks[a.name]); if (more) choose(more, list); else { box.close(); if (list) toast("راجعتها كلها"); } };
+  const done = (value) => { for (const a of q.all || [q]) pick(a, value); turn(); };
+  const file = decks.length > 1 && el("select", { className: "field", ariaLabel: "الملف" }, decks.map((d, k) => el("option", { value: k }, d.name))), number = el("input", { type: "number", min: 1, inputMode: "numeric", className: "field", placeholder: "رقم السلايد", ariaLabel: "رقم السلايد" });
+  const send = () => { const s = slides.find((x) => x.file === +(file?.value || 0) && x.page === +number.value); if (s) done(keyOf(s)); else toast("ما فيه سلايد بهذا الرقم"); }; number.onkeydown = (e) => { if (e.key === "Enter") send(); };
+  const others = q.list.filter((l) => l.id !== q.slide).slice(0, 6).map((l) => el("li", {}, slideView(slides[l.id], { caption: true, onclick: () => done(keyOf(slides[l.id])) })));
+  put(box, el("h2", { id: "chooser-head" }, `${list && slide ? "هذا سلايده؟" : "من أي سلايد؟"}${list?.length > 1 ? ` (${at + 1} من ${list.length})` : ""}`), questionView(q), slide && list && slideView(slide, { caption: true }), el("div", { className: "stack" }, slide && list && el("button", { className: "go", onclick: () => done(keyOf(slide)) }, "إيه، هذا هو")),
+    others.length > 0 && el("p", {}, list && slide ? "إذا لا، اضغط على سلايده:" : "اضغط على سلايده:"), el("ul", { className: "grid" }, others), el("p", {}, "أو اكتب رقمه:"), el("div", { className: "row" }, file, number, el("button", { className: "alt", onclick: send }, "اختره")),
+    el("div", { className: "stack" }, el("button", { className: "link", onclick: () => done("none") }, "ما هو في السلايدات"), el("button", { className: "link", onclick: () => box.close() }, "رجوع")));
+  if (!box.open) box.showModal(); box.scrollTop = 0;
 }
-
-function show() {
-  clearTimeout(timer);
-  $("step-result").hidden = !result; if (!result) { $("step-check").hidden = true; first = true; return; }
-  showCheck(); showResult();
-}
-function showCheck() {
-  const open = result.asks.filter((a) => !a.sure && !a.pick), unsure = result.asks.filter((a) => !a.sure).length, ask = open[0];
-  $("step-check").hidden = !unsure;
-  $("check-say").textContent = !open.length ? "راجعت كل المشكوك فيه." : `${result.lost > result.asks.length / 2 ? "أغلب الأسئلة ما لقيت لها سلايد. تأكد إن السلايدات والاختبارات لنفس المادة. " : ""}${count(open.length, "question")} من ${result.asks.length} ما أنا متأكد من سلايداتها. راجعها إذا تبي نتيجة أدق.`;
-  if (!ask) return $("check-card").replaceChildren();
-  const decide = (value) => { course.picks[ask.name] = value; refresh(); }, slide = base.slides[ask.slide];
-  $("check-card").replaceChildren(el("div", { className: "check" },
-    el("div", {}, question(ask, false), el("p", { className: "from" }, ask.from)),
-    slide ? pic(slide) : el("p", { className: "quiet" }, "ما لقيت له سلايد واضح."),
-    el("div", { className: "row" },
-      slide ? el("button", { className: "oval full small", onclick: () => decide(keyOf(slide)) }, "إيه، هذا سلايده") : el("button", { className: "oval full small", onclick: () => choose(ask) }, "ورني الأقرب له"),
-      slide ? el("button", { className: "oval small", onclick: () => choose(ask) }, "لا، ورني غيره") : el("button", { className: "oval small", onclick: () => decide("none") }, "ما هو في السلايدات"),
-      el("button", { className: "link", onclick: () => { for (const a of open) course.picks[a.name] = a.slide < 0 ? "none" : keyOf(base.slides[a.slide]); refresh(); } }, "اعتمدها كلها"))));
-}
-
-/** Another slide for a question: the next likely ones, or any number. */
-function choose(ask) {
-  const box = $("chooser"), done = (value) => { course.picks[ask.name] = value; for (const a of result.asks) if (a.text === ask.text && a.answer === ask.answer) course.picks[a.name] = value; box.close(); refresh(); };
-  const decks = base.decks.length > 1 ? el("select", { className: "field", ariaLabel: "الملف" }, base.decks.map((d, k) => el("option", { value: k }, d.name))) : null, input = el("input", { type: "number", min: 1, inputMode: "numeric", className: "field", placeholder: "رقم السلايد", ariaLabel: "رقم السلايد" });
-  const go = () => { const slide = base.slides.find((s) => s.file === +(decks?.value || 0) && s.page === +input.value); if (slide) done(keyOf(slide)); else toast("ما فيه سلايد بهذا الرقم"); };
-  input.onkeydown = (e) => { if (e.key === "Enter") go(); };
-  box.replaceChildren(el("h2", { id: "chooser-head" }, "من أي سلايد؟"), question(ask, false),
-    el("div", { className: "more" }, ask.list.filter((l) => l.id !== ask.slide).slice(0, 5).map((l) => pic(base.slides[l.id], { onclick: () => done(keyOf(base.slides[l.id])) }))),
-    el("div", { className: "row" }, decks, input, el("button", { className: "oval small", onclick: go }, "اختره")),
-    el("div", { className: "row" }, el("button", { className: "oval small", onclick: () => done("none") }, "ما هو في السلايدات"), el("button", { className: "link", onclick: () => box.close() }, "رجوع")));
-  box.showModal();
-}
-
-function showResult() {
-  const { asked, ranked, asks, papers, lost } = result, total = base.slides.length, top = ranked.slice(0, asked).sort((a, b) => a.id - b.id), { n } = chosen(), range = $("budget");
-  $("result-say").textContent = `${count(asks.length - lost, "question")} من ${count(papers.length, "paper")}، ${asks.length - lost === 1 ? "جا" : "وكلها جت"} من ${count(asked, "slide")} من أصل ${total}.${lost ? ` وباقي ${count(lost, "question")} بدون سلايد.` : ""}`;
-  Object.assign(range, { min: asked, max: ranked.length }); range.value = n; range.hidden = asked === ranked.length;
-  $("sheet").ariaLabel = `كل سلايدات المادة. المظلل منها جت منه أسئلة: ${top.map((r) => base.slides[r.id].page).join("، ")}`;
-  sheet ??= new Sheet($("sheet"), (k) => { const s = base.slides[k], hits = result.asks.filter((a) => a.slide === k).length; return `${nameOf(s)}: ${headOf(s)}${hits ? ` (انسأل ${count(hits, "time")})` : ""}`; }, $("sheet-note"), (k) => document.getElementById(`slide-${k}`)?.scrollIntoView({ block: "start" }));
-  // what each lecture was asked
-  const rows = unitRows(); $("units").replaceChildren(...(rows.length < 2 ? [] : [el("table", { className: "units" }, el("thead", {}, el("tr", {}, el("th", {}, "المحاضرة"), el("th", {}, "سلايداتها"), el("th", {}, "انسأل عن"), el("th", {}, "الأسئلة"), el("th", { className: "bar" }))), el("tbody", {}, rows.map((r) => el("tr", {}, el("td", { dir: "auto" }, r.name), el("td", {}, r.slides), el("td", {}, r.asked), el("td", {}, r.questions), el("td", { className: "bar" }, el("i", { style: `width:${(100 * r.questions) / Math.max(...rows.map((x) => x.questions), 1)}%` }))))))]));
-  $("asked-head").textContent = `ابدأ بهذي: ${count(asked, "slide")} جت منها الأسئلة`;
-  $("study-list").replaceChildren(...top.map((r) => {
-    const slide = base.slides[r.id], key = keyOf(slide), li = el("li", { id: `slide-${slide.id}`, className: course.done[key] ? "done" : "" });
-    const tick = el("input", { type: "checkbox", checked: !!course.done[key], onchange: () => { if (tick.checked) course.done[key] = 1; else delete course.done[key]; li.classList.toggle("done", tick.checked); save(); progress(); } });
-    li.append(el("div", { className: "top" }, el("b", {}, nameOf(slide)), el("span", {}, unitOf(slide)), el("em", {}, `انسأل ${count(r.asked, "time")}`), el("label", {}, tick, "ذاكرته")), pic(slide, { bare: true }), ...cardsOf(slide.id).map((c) => question(c)));
-    return li;
-  }));
-  budget(first); first = false; progress();
-}
-const progress = () => { const { asked, ranked } = result, n = ranked.slice(0, asked).filter((r) => course.done[keyOf(base.slides[r.id])]).length; $("done-say").textContent = n ? `ذاكرت ${n} من ${asked}` : ""; };
-function unitRows() {
-  return base.units.map((u, k) => { const own = base.slides.filter((s) => s.unit === k), ids = new Set(own.map((s) => s.id)), asks = result.asks.filter((a) => ids.has(a.slide)); return { name: u.name || `محاضرة ${k + 1}`, slides: own.length, asked: new Set(asks.map((a) => a.slide)).size, questions: asks.length }; });
-}
-function marks() { const { next } = chosen(), map = new Map(next.map((s) => [s.id, 1])); for (const r of result.ranked.slice(0, result.asked)) map.set(r.id, 2); return new Map([...map].sort((a, b) => a[0] - b[0])); }
-let drawn;
-function budget(slow) {
-  const { n, next } = chosen(), { test, asked } = result;
-  $("budget-say").textContent = next.length ? `بتذاكر ${count(n, "slide")}؟` : "";
-  $("test-say").textContent = test ? `${tested(n)} هذا ترجيح من أسئلتك السابقة، وليس ضمانًا.` : result.papers.length > 1 ? "نماذجك تتشابه كثير، فما أقدر أختبر نفسي بها. أضف نموذجًا مختلفًا وأقول لك كم يغطي الترتيب." : "أضف نموذجًا ثانيًا، وتختبر الأداة نفسها وتقول لك كم تغطي. والترتيب ترجيح من أسئلتك السابقة، وليس ضمانًا.";
-  sheet.set(base.slides.length, marks(), slow);
-  clearTimeout(drawn); drawn = setTimeout(() => { $("more-head").textContent = next.length ? `وبعدها هذي: ${count(next.length, "slide")} تشبهها، ما جا منها شيء للحين` : ""; $("more-list").replaceChildren(...next.map((s) => el("li", {}, pic(s)))); }, slow ? 0 : 250);
-  range(asked);
-}
-const range = (asked) => { const r = $("budget"); r.ariaValueText = `${r.value} سلايد`; r.style.setProperty("--at", `${(100 * (r.value - asked)) / Math.max(1, r.max - asked)}%`); };
 
 // ---- the study file -------------------------------------------------------------------
 
 let making = null;
-async function download() {
-  if (making) { making.abort(); return; }
-  making = new AbortController(); const { signal } = making, button = $("save"), say = $("save-say"); button.textContent = "أوقف"; say.textContent = "أجهز الملف"; stayAwake(true);
+function pdfChoices() {
+  const { asked, asks, lost } = state.result, { n } = next(), choice = (name, text, all) => el("button", { className: "pick", onclick: () => makePdf(all) }, el("b", {}, name), el("span", {}, text));
+  $("pdf-say").textContent = "ملف تذاكر منه أو تطبعه: كل سلايد وتحته أسئلته."; $("pdf-close").textContent = "رجوع"; fill("pdf-choices", choice("السلايدات اللي جا منها", `${count(asked, "slide")} و${count(asks.length - lost, "question")}`, false), n > asked && choice("ومعها اللي تشبهها", count(n, "slide"), true));
+}
+async function makePdf(all) {
+  making = new AbortController(); const { signal } = making, bar = el("progress", { ariaLabel: "تجهيز الملف" }); $("pdf-say").textContent = "أجهّز الملف"; $("pdf-close").textContent = "أوقف"; fill("pdf-choices", bar); stayAwake(true);
   try {
-    const { studyPdf } = await import("./study.js"), { next, n } = chosen(), top = result.ranked.slice(0, result.asked).sort((a, b) => a.id - b.id).map((r) => ({ slide: base.slides[r.id], cards: cardsOf(r.id), times: r.asked }));
-    const blob = await studyPdf({ name: course.name, slides: base.slides, marks: marks(), rows: unitRows().filter((r) => r.questions || base.units.length > 1), papers: result.papers.map((p) => p.name), tested: tested(n), asked: top, next }, (slide) => picture(slide, 1360), { signal, label: (s) => ({ number: nameOf(s), unit: unitOf(s) }), onStep: (k, of) => { say.textContent = `رسمت ${k} من ${of}`; } });
-    const url = URL.createObjectURL(blob), name = `${(course.name || "ملف المذاكرة").replace(/[\\/:*?"<>|]+/g, " ").trim()} - يجي.pdf`, a = el("a", { href: url, download: name, className: "oval" }, `احفظ الملف (${size(blob.size)})`);
-    say.replaceChildren(a); a.click();
-  } catch (error) { say.textContent = error.name === "AbortError" ? "" : `ما اكتمل الملف (${String(error.message || error).slice(0, 80)}). قلل عدد السلايدات وجرب مرة ثانية.`; }
-  making = null; stayAwake(false); button.textContent = "حمّل ملف المذاكرة PDF";
+    const { studyPdf } = await import("./study.js"), { slides } = all ? next() : { slides: [] }, n = all ? next().n : state.result.asked, blob = await studyPdf({ name: course.name, slides: state.base.slides, marks: marks(all), rows: units().filter((r) => r.questions || state.base.units.length > 1), papers: state.result.papers.map((p) => p.name), tested: state.result.test ? tested(n) : "", asked: top().map(({ slide, times }) => ({ slide, times, cards: cardsOf(slide.id) })), next: slides }, (slide) => picture(slide, 1360), { signal, label: (s) => ({ number: nameOf(s), unit: unitOf(s) }), onStep: (k, of) => { bar.max = of; bar.value = k; $("pdf-say").textContent = `رسمت ${k} من ${of}`; } });
+    const file = `${(course.name || "ملف المذاكرة").replace(/[\\/:*?"<>|]+/g, " ").trim()} - يجي.pdf`, link = el("a", { href: URL.createObjectURL(blob), download: file, className: "go" }, `احفظ الملف (${size(blob.size)})`); $("pdf-say").textContent = "الملف جاهز."; fill("pdf-choices", link); link.click();
+  } catch (error) { if (error.name !== "AbortError") { pdfChoices(); $("pdf-say").textContent = `ما اكتمل الملف (${String(error.message || error).slice(0, 80)}). جرب مرة ثانية.`; } }
+  making = null; stayAwake(false); $("pdf-close").textContent = "رجوع";
 }
+$("save").onclick = () => { if (!making) pdfChoices(); $("pdf").showModal(); }; $("pdf").onclose = () => making?.abort();
 
-// ---- beginning ------------------------------------------------------------------------
+// ---- saved courses, and the rest ------------------------------------------------------
 
-async function sample() {
-  const { example } = await import("./example.js"), deck = { id: "example", name: `${example.name}.pptx`, size: 41000, pdf: false, doc: example.doc }; demo = true;
-  Object.assign(course, blank(), { name: example.name, decks: [deck], papers: example.papers.map(([name, text], k) => ({ id: `example${k}`, name, text, questions: questionsOf(text) })) });
-  $("course").value = course.name; drawFiles(); await refresh(); $("step-result").scrollIntoView({ block: "start" });
+function drawShelf() {
+  const { shelf } = state; $("open-shelf").hidden = !shelf.length;
+  fill("shelf-list", shelf.map((c) => { const name = c.name || "بدون اسم", here = c.id === course.id && !state.demo, off = el("button", { className: "link", ariaLabel: `احذف ${name}`, onclick: () => { if (off.sure) forget(c.id); else { off.sure = true; off.textContent = "متأكد؟"; off.classList.add("bad"); } } }, "احذفها"); return el("li", {}, el("button", { className: "pick", ariaCurrent: here ? "true" : null, onclick: () => (here ? $("shelf").close() : go(c.id)) }, el("b", { dir: "auto" }, name), here && el("span", {}, "المفتوحة الحين")), off); }));
 }
-async function begin() {
-  const want = location.hash.slice(1); shelf = (await recall("courses")) || [];
-  if (want === "example") return sample();
-  const which = want !== "new" && (shelf.find((c) => c.id === want) || shelf[0]), old = which && (await recall(`course-${which.id}`));
-  if (old && !course.decks.length && !course.papers.length) { // (unless the reader was faster)
-    Object.assign(course, old); $("course").value = course.name || "";
-    for (const p of course.papers) p.questions = questionsOf(p.text);
-    drawFiles();
-    for (const d of course.decks) { const kept = !d.secret && (await recall(`file-${d.id}`)); d.file = kept && (await (await files()).alive(kept)) ? kept : null; }
-    refresh();
-  }
-  drawFiles();
-}
+$("open-shelf").onclick = () => { drawShelf(); $("shelf").showModal(); }; $("open-help").onclick = () => $("help").showModal(); $("new-course").onclick = () => go("new");
+for (const b of document.querySelectorAll("dialog [data-close]")) b.onclick = () => b.closest("dialog").close();
+for (const box of document.querySelectorAll("dialog")) box.addEventListener("click", (e) => { if (e.target === box && box.id !== "asked") box.close(); });
 
-for (const [input, kind] of [["slides", "deck"], ["papers", "paper"]]) {
-  $(input).onchange = (e) => { const list = [...e.target.files]; e.target.value = ""; add(kind, list); };
-  const zone = document.querySelector(`[data-for=${input}]`);
-  zone.ondragover = (e) => { e.preventDefault(); zone.classList.add("over"); }; zone.ondragleave = () => zone.classList.remove("over");
-  zone.ondrop = (e) => { e.preventDefault(); zone.classList.remove("over"); add(kind, e.dataTransfer.files); };
-}
-addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => e.preventDefault());
-$("paste").onclick = () => { own(); const paper = { id: id(), name: `نموذج ${course.papers.length + 1}`, text: "", questions: [], open: true }; course.papers.push(paper); drawFiles("paper"); $(`text-${paper.id}`).focus(); };
-$("copy-ask").onclick = () => copy(PROMPT);
-$("course").oninput = (e) => { course.name = e.target.value.trim(); save(); };
-$("budget").oninput = (e) => { course.budget = +e.target.value; save(); budget(false); };
-$("hide").onchange = (e) => { $("step-result").classList.toggle("hide", e.target.checked); for (const q of document.querySelectorAll(".q.seen")) { q.classList.remove("seen"); q.querySelector(".wrong")?.classList.remove("wrong"); } };
-$("save").onclick = download; $("example").onclick = () => go("example");
-$("wipe").onclick = async () => {
-  for (const i of [...course.decks, ...course.papers]) i.stop?.abort(); clearTimeout(saver);
-  shelf = shelf.filter((c) => c.id !== course.id); await keep("courses", shelf); await drop(`course-${course.id}`, ...course.decks.map((d) => `file-${d.id}`)); demo = true; // nothing more to save
-  location.hash = ""; location.reload();
-};
-addEventListener("hashchange", () => location.reload());
-drawFiles(); begin();
-(window.requestIdleCallback || setTimeout)(() => files().then((f) => f.warm()).catch(() => {}));
+news.addEventListener("files", drawFiles); news.addEventListener("shelf", drawShelf); news.addEventListener("toast", (e) => toast(e.detail));
+news.addEventListener("tick", (e) => { for (const li of document.querySelectorAll(".files li")) if (li.item === e.detail) li.tick(); });
+news.addEventListener("say", () => { if (!state.result) drawResult(); }); news.addEventListener("result", () => { stale = true; drawSteps(); drawResult(); });
+drawFiles(); open("slides", history.state?.view ? null : "replace");
+begin().then(() => open(history.state?.view && (history.state.view !== "slides" || !course.decks.length) ? history.state.view : course.decks.length && course.papers.length ? "result" : course.decks.length ? "papers" : "slides", "replace"));
+(window.requestIdleCallback || setTimeout)(() => warm());

@@ -19,6 +19,7 @@ export async function readPicture(view, draw, env) {
     const read = await env.reader.read(await draw(first, turn));
     if (!best || value(read) > value(best) * 1.15) best = { ...read, turn, scale: first };
     if (best.confidence >= 62 && best.words.length > 3) break;
+    if (best.confidence >= 36 && best.words.length >= 60) break; // (turned the wrong way, a page of words gives under 10)
     if (turn === 0 && read.words.length < 2) break; // no text to turn
     if (Date.now() - began > (best.confidence < 25 ? 7000 : 25000)) break; // a drawing that takes long and says nothing
   }
@@ -31,6 +32,6 @@ export async function readPicture(view, draw, env) {
   }
   const sideways = best.turn % 180 !== 0;
   const size = { width: sideways ? view.height : view.width, height: sideways ? view.width : view.height };
-  const result = layoutPage({ ...size, glyphs: [], boxes: [], images: [], ...asPage(best, best.scale), ocr: true });
-  return { ...result, ...size, confidence: best.confidence };
+  const { places, ...sheet } = asPage(best, best.scale), result = layoutPage({ ...size, glyphs: [], boxes: [], images: [], ...sheet, ocr: true });
+  return { ...result, ...size, confidence: best.confidence, view: { ...size, turn: best.turn, tilt: best.tilt, lines: places } };
 }

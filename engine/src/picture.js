@@ -5,53 +5,213 @@
  * table lines that were drawn on it. Shadows and dark panels are evened out when there
  * are any; a clean page is left alone.
  * @param {{data:Uint8ClampedArray,width:number,height:number}} image RGBA pixels
- * @returns {{file:Uint8Array, rules:{h:boolean,at:number,from:number,to:number}[]}}
+ * @param {boolean} paper it is known to be a sheet of paper, such as an exam: shadows and folds are taken away with a finer map
+ * @returns {{file:Uint8Array, rules:{h:boolean,at:number,from:number,to:number}[], tilt:number[]|null}} `tilt` says how crooked lines were brought level
  */
-export function prepare(image) {
+export function prepare(image, paper = false) {
   const { data, width, height } = image, plain = new Uint8Array(width * height), tones = new Uint32Array(256);
   for (let i = 0, j = 0; j < plain.length; i += 4, j++) tones[(plain[j] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8)]++;
+  const wiped = wipeMarker(data, plain, width, height);
   // On bright paper dark boxes are plain to see; in a photo they are looked for once the shadows are gone.
   let bright = 0;
   for (let t = 200; t < 256; t++) bright += tones[t];
   if (bright > 0.6 * plain.length) flipBadges(plain, width, height);
-  let { grey } = level(plain, width, height);
-  if (bright <= 0.6 * plain.length) flipBadges(grey, width, height);
-  grey = straighten(grey, width, height);
+  let grey = plain;
+  if (paper) { const light = lightOf(data, width, height, wiped); for (let y = 0; y < height; y++) light(y, (x, r, g, b) => { const k = y * width + x; plain[k] = CURVE[Math.min(511, ((plain[k] * 250) / (0.3 * r + 0.59 * g + 0.11 * b)) | 0)]; }); } else {
+    ({ grey } = level(plain, width, height));
+    if (bright <= 0.6 * plain.length) flipBadges(grey, width, height);
+  }
+  const tilt = slopes(grey, width, height);
+  if (tilt) grey = straighten(grey, width, height, tilt);
   const rules = takeLines(grey, width, height);
-  return { file: pgm(grey, width, height), rules };
+  return { file: pgm(grey, width, height), rules, tilt };
 }
 
 /**
- * Brings crooked lines level by sliding the columns of the picture up or down. A photo
- * taken at an angle leans more at one end of the page, so the slope may change on the way.
+ * The same page for people to look at, as a scanner would give it: white paper, level lines, every colour kept.
+ * `bare` is the page without its highlighter, for who wants to be asked before seeing the answer, and `marks` tells how
+ * much of each of the `places` [x0, y0, x1, y1] is highlighted. A page that was not photographed keeps its light as it is.
+ * @returns {{colour:Uint8ClampedArray, bare:Uint8ClampedArray|null, marks:number[]}} RGBA pixels
  */
-function straighten(grey, w, h) {
-  const F = 4, sw = Math.floor(w / F), sh = Math.floor(h / F), xs = [], ys = [];
-  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (grey[y * F * w + x * F] < 128) { xs.push(x - sw / 2); ys.push(y); }
-  if (xs.length < 400 || xs.length > 0.4 * sw * sh) return grey;
+export function sheet({ data, width: w, height: h }, { photo = true, tilt = null, places = [] } = {}) {
+  const plain = new Uint8Array(w * h); for (let i = 0, j = 0; j < plain.length; i += 4, j++) plain[j] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+  const wiped = wipeMarker(data, plain, w, h), on = wiped ? (x, y) => wiped.full[((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)] : () => 0;
+  const light = photo && lightOf(data, w, h, wiped);
+  const colour = photo ? new Uint8ClampedArray(data.length) : data;
+  if (photo) for (let y = 0; y < h; y++) light(y, (x, r, g, b) => {
+    const k = y * w + x, i = 4 * k; colour[i] = CURVE[Math.min(511, ((data[i] * 250) / r) | 0)]; colour[i + 1] = CURVE[Math.min(511, ((data[i + 1] * 250) / g) | 0)]; colour[i + 2] = CURVE[Math.min(511, ((data[i + 2] * 250) / b) | 0)]; colour[i + 3] = 255;
+    plain[k] = CURVE[Math.min(511, ((plain[k] * 250) / (0.3 * r + 0.59 * g + 0.11 * b)) | 0)];
+  });
+  let bare = null; if (wiped) { bare = colour.slice(); for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) if (wiped.wipe[((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)]) bare[4 * k] = bare[4 * k + 1] = bare[4 * k + 2] = plain[k]; }
+  const shift = tilt ? shiftOf(tilt, w, h) : () => 0, level = (pixels) => (tilt && pixels ? straighten(pixels, w, h, tilt, 4) : pixels), seen = [level(colour), level(bare)];
+  if (photo) { // the frame around the page is no part of any question
+    const from = seen[1] || seen[0], grey = new Uint8Array(w * h); for (let i = 0, j = 0; j < grey.length; i += 4, j++) grey[j] = (from[i] * 77 + from[i + 1] * 150 + from[i + 2] * 29) >> 8;
+    const before = grey.slice(); takeFrame(grey, w, h); for (let y = 1, k = w; y < h - 1; y++) for (let x = 0; x < w; x++, k++) if (grey[k] !== before[k]) for (const p of seen) if (p) for (const n of [k - 1, k, k + 1]) p[4 * n] = p[4 * n + 1] = p[4 * n + 2] = 255;
+  }
+  return { colour: seen[0], bare: seen[1], marks: places.map(([x0, y0, x1, y1]) => {
+    if (!wiped) return 0; let full = 0, n = 0;
+    for (let y = y0 + 2; y < y1; y += 4) for (let x = x0 + 2; x < x1; x += 4) { n++; if (on(x | 0, Math.max(0, Math.min(h - 1, y + shift(x, y))) | 0)) full++; }
+    return n ? full / n : 0;
+  }) };
+}
+
+/** How bright the paper is in each part of a photo, and of which tint. Where a part is all dark or all marked, it is taken from the parts around it. */
+function lightOf(data, w, h, wiped) {
+  const on = wiped ? (x, y) => wiped.full[((y / wiped.T) | 0) * wiped.tx + ((x / wiped.T) | 0)] : () => 0;
+  const S = Math.max(24, Math.round(Math.max(w, h) / 48)), tx = Math.ceil(w / S), ty = Math.ceil(h / S);
+  const around = (list, t, r, pick) => { const near = []; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = (t % tx) + i, y = ((t / tx) | 0) + j; if (x >= 0 && y >= 0 && x < tx && y < ty) near.push(list[y * tx + x]); } return pick(near.sort((p, q) => p - q)); };
+  const grounds = [0, 1, 2].map((c) => {
+    const own = new Float32Array(tx * ty), tones = new Uint32Array(256);
+    for (let t = 0; t < own.length; t++) {
+      let n = 0; tones.fill(0); const x0 = (t % tx) * S, y0 = ((t / tx) | 0) * S;
+      for (let y = y0; y < Math.min(h, y0 + S); y += 2) for (let x = x0; x < Math.min(w, x0 + S); x += 2) if (!on(x, y)) { tones[data[4 * (y * w + x) + c]]++; n++; }
+      let v = 255; for (let sum = 0; v > 0 && (sum += tones[v]) < 0.2 * n; ) v--; own[t] = n > (S * S) / 16 ? v : 0;
+    }
+    const filled = own.map((v, t) => Math.max(v, 0.72 * around(own, t, 2, (l) => l[Math.floor(0.8 * (l.length - 1))]), 45)), middle = filled.map((_, t) => around(filled, t, 1, (l) => l[l.length >> 1]));
+    return middle.map((_, t) => around(middle, t, 1, (l) => l.reduce((p, q) => p + q, 0) / l.length));
+  });
+  /** Gives, for every pixel of a row, the light of red, green and blue there. */
+  return (y, visit) => {
+    const fy = Math.min(ty - 1, Math.max(0, y / S - 0.5)), a = (fy | 0) * tx, b = Math.min(ty - 1, (fy | 0) + 1) * tx, wy = fy - (fy | 0);
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(tx - 1, Math.max(0, x / S - 0.5)), c = fx | 0, d = Math.min(tx - 1, c + 1), wx = fx - c, at = (g) => (g[a + c] * (1 - wx) + g[a + d] * wx) * (1 - wy) + (g[b + c] * (1 - wx) + g[b + d] * wx) * wy;
+      visit(x, at(grounds[0]), at(grounds[1]), at(grounds[2]));
+    }
+  };
+}
+const CURVE = Uint8ClampedArray.from({ length: 512 }, (_, v) => ((v - 34) * 255) / 200); // (ink to black, paper to white)
+
+/** The usual colour of the paper, from the brighter half of the picture. */
+export function paperOf(data, step = 4) {
+  const tones = new Uint32Array(256), sums = [0, 0, 0]; let all = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4 * step) { tones[(data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8]++; all++; }
+  let least = 255; for (let sum = 0; least > 0 && (sum += tones[least]) < 0.45 * all; ) least--;
+  for (let i = 0; i < data.length; i += 4 * step) if ((data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8 >= least) { for (let c = 0; c < 3; c++) sums[c] += data[i + c]; n++; }
+  return sums.map((v) => Math.max(40, v / Math.max(1, n)));
+}
+
+/**
+ * Highlighter over printed words becomes a dark patch in a grey picture, and the words under it are lost: just
+ * the right answer of a solved exam. Wide patches of colour with dark writing on them are wiped; coloured letters stay.
+ * @returns {{T:number, tx:number, full:Uint8Array, wipe:Uint8Array}|null} the patches, as tiles of T pixels, and the same with a tile around them
+ */
+function wipeMarker(data, plain, w, h) {
+  const T = Math.max(6, Math.round(Math.max(w, h) / 280)), tx = Math.floor(w / T), ty = Math.floor(h / T), full = new Uint8Array(tx * ty);
+  const paper = paperOf(data), top = Math.max(...paper), [kr, kg, kb] = paper.map((v) => top / v); let any = 0;
+  const most = (at) => { const r = data[at] * kr, g = data[at + 1] * kg, b = data[at + 2] * kb; return r > g ? (r > b ? r : b) : g > b ? g : b; };
+  // How bright the paper is here: one end of a photo is often much darker than the other.
+  const B = 8 * T, bx = Math.ceil(w / B), light = new Float32Array(bx * Math.ceil(h / B)), tones = new Uint16Array(256);
+  for (let k = 0; k < light.length; k++) {
+    let n = 0; tones.fill(0);
+    for (let y = ((k / bx) | 0) * B; y < Math.min(h, (((k / bx) | 0) + 1) * B); y += 4) for (let x = (k % bx) * B; x < Math.min(w, ((k % bx) + 1) * B); x += 4) { tones[Math.min(255, most(4 * (y * w + x)) | 0)]++; n++; }
+    let v = 255; for (let sum = 0; v > 0 && (sum += tones[v]) < 0.15 * n; ) v--; light[k] = v;
+  }
+  for (let y = 0; y < ty; y++) for (let x = 0; x < tx; x++) {
+    let colour = 0, dark = 0; const least = 0.5 * light[((y / 8) | 0) * bx + ((x / 8) | 0)];
+    for (let j = 0; j < T; j += 2) for (let i = 0, at = 4 * ((y * T + j) * w + x * T); i < T; i++, at += 4) {
+      const v = most(at); if (v < least || v < 40) dark++; else if (v - Math.min(data[at] * kr, data[at + 1] * kg, data[at + 2] * kb) > 0.2 * v) colour++;
+    }
+    const n = T * Math.ceil(T / 2); if (colour > 0.55 * (n - dark) && colour > 0.3 * n) { full[y * tx + x] = 1; any++; }
+  }
+  if (!any) return null;
+  const seen = new Uint8Array(full.length), kept = new Uint8Array(full.length), wipe = new Uint8Array(full.length), corner = (t) => ((t / tx) | 0) * T * w + (t % tx) * T;
+  for (let start = 0; start < full.length; start++) {
+    if (!full[start] || seen[start]) continue;
+    const todo = [start], part = []; seen[start] = 1; let x0 = tx, x1 = 0;
+    while (todo.length) {
+      const t = todo.pop(), x = t % tx, y = (t / tx) | 0; part.push(t); x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const nx = x + i, ny = y + j, k = ny * tx + nx; if (nx >= 0 && ny >= 0 && nx < tx && ny < ty && full[k] && !seen[k]) { seen[k] = 1; todo.push(k); } }
+    }
+    if (part.length < 8 || x1 - x0 < 3 || part.length > 0.2 * full.length) continue;
+    // Writing: pixels well under the brightness of the patch itself, for a dim photo has no black.
+    let sum = 0, n = 0, dark = 0; const each = (visit) => { for (const t of part) for (let j = 0, k = corner(t); j < T; j += 2, k += 2 * w) for (let i = 0; i < T; i++) visit(most(4 * (k + i))); };
+    each((v) => { sum += v; n++; }); each((v) => { if (v < 0.8 * (sum / n)) dark++; });
+    if (dark < 0.006 * n || dark > 0.6 * n) continue;
+    for (const t of part) { kept[t] = 1; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const nx = (t % tx) + i, ny = ((t / tx) | 0) + j; if (nx >= 0 && ny >= 0 && nx < tx && ny < ty) wipe[ny * tx + nx] = 1; } }
+  }
+  // The patch becomes as bright as the paper beside it, or its edges would be read as strokes.
+  for (let t = 0; t < wipe.length; t++) {
+    if (!wipe[t]) continue;
+    const x = t % tx, y = (t / tx) | 0; let n = 0; tones.fill(0);
+    for (const own of [true, false]) if (n < T) for (let b = Math.max(0, y - 1); b <= Math.min(ty - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(tx - 1, x + 1); a++) {
+      if (own && !full[b * tx + a]) continue;
+      for (let j = 0, k = corner(b * tx + a); j < T; j += 2, k += 2 * w) for (let i = 0; i < T; i += 2) { tones[Math.min(255, most(4 * (k + i)) | 0)]++; n++; }
+    }
+    let ground = 255; for (let sum = 0; ground > 1 && (sum += tones[ground]) < 0.3 * n; ) ground--;
+    const paperHere = Math.max(ground, light[((y / 8) | 0) * bx + ((x / 8) | 0)]);
+    for (let j = 0, k = corner(t); j < T; j++, k += w) for (let i = 0; i < T; i++) { const v = most(4 * (k + i)); plain[k + i] = Math.min(255, v > 0.88 * ground ? Math.max(v, paperHere) : (v * paperHere) / ground); }
+  }
+  return kept.some(Boolean) ? { T, tx, full: kept, wipe } : null;
+}
+
+const COLUMNS = 7, BANDS = 5;
+/**
+ * How the lines of a photographed page lean, in every part of it: a sheet that is folded, curled or taken at an
+ * angle leans differently from place to place. Null when the page is level.
+ * @returns {number[]|null} slopes, band by band from the top, each from left to right
+ */
+function slopes(grey, w, h) {
+  const F = Math.max(1, Math.round(Math.max(w, h) / 550)), sw = Math.floor(w / F), sh = Math.floor(h / F), xs = [], ys = [];
+  // Strokes of letters tell the slope; the table that a sheet lies on, its edges and its shadows do not.
+  const ink = new Uint8Array(sw * sh), longest = Math.max(8, 0.03 * sw), D = 12, dw = Math.ceil(sw / D), dense = new Uint16Array(dw * Math.ceil(sh / D));
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (grey[y * F * w + x * F] < 178) { ink[y * sw + x] = 1; dense[((y / D) | 0) * dw + ((x / D) | 0)]++; }
+  const drop = (count, along, step, next, most) => { for (let a = 0; a < count; a++) for (let k = 0, run = 0; k <= along; k++) { if (k < along && ink[a * next + k * step]) { run++; continue; } if (run > most) for (let j = k - run; j < k; j++) ink[a * next + j * step] = 0; run = 0; } };
+  drop(sh, sw, 1, sw, longest); drop(sw, sh, sw, 1, 14);
+  const solid = (x, y) => { const tx = (x / D) | 0, ty = (y / D) | 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (tx + i >= 0 && tx + i < dw && (dense[(ty + j) * dw + tx + i] || 0) > 0.55 * D * D) return true; return false; };
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (ink[y * sw + x] && !solid(x, y)) { xs.push(x - sw / 2); ys.push(y + ((xs.length * 0.618034) % 1)); } // (a little off their rows, or a level slope would always look the sharpest)
+  if (xs.length < 400 || xs.length > 0.4 * sw * sh) return null;
   const sums = new Float64Array(sh * 2);
-  /** How sharply rows of ink and rows of paper alternate when the page is read along this slope. */
-  const sharp = (slope, from, to) => {
+  /** How sharply rows of ink and rows of paper alternate when these points are read along a slope. */
+  const sharp = (list, slope, around = 0) => {
     sums.fill(0);
-    for (let i = 0; i < xs.length; i++) if (ys[i] >= from && ys[i] < to) sums[Math.round(ys[i] - slope * xs[i]) + (sh >> 1)]++;
+    for (const i of list) { const y = ys[i] - slope * (xs[i] - around) + (sh >> 1), k = Math.floor(y); if (k < 0 || k + 1 >= sums.length) continue; sums[k] += 1 - y + k; sums[k + 1] += y - k; }
     let total = 0;
-    for (let k = 1; k < sums.length; k++) total += (sums[k] - sums[k - 1]) ** 2;
+    for (let k = 3, last = 0; k < sums.length; k++) { const v = sums[k - 2] + 2 * sums[k - 1] + sums[k]; total += (v - last) ** 2; last = v; }
     return total;
   };
-  const find = (from, to, around = 0, reach = 0.075, step = 0.005) => {
-    let best = around, top = -1;
-    for (let s = around - reach; s <= around + reach + 1e-9; s += step) { const v = sharp(s, from, to); if (v > top) { top = v; best = s; } }
-    return step < 0.002 ? best : find(from, to, best, step, step / 4);
+  const find = (list, middle, reach, step, around) => {
+    let best = middle, top = -1;
+    for (let s = middle - reach; s <= middle + reach + 1e-9; s += step) { const v = sharp(list, s, around); if (v > top) { top = v; best = s; } }
+    return step < 0.002 ? { best, top } : find(list, best, step, step / 4, around);
   };
-  const all = find(0, sh), level = sharp(0, 0, sh);
-  if (sharp(all, 0, sh) < 1.06 * level) return grey;
-  const part = (a, b) => { let n = 0; for (const y of ys) if (y >= a * sh && y < b * sh) n++; return n > 0.12 * xs.length ? find(a * sh, b * sh, all, 0.03) : all; };
-  const top = part(0, 0.45), low = part(0.55, 1), change = Math.abs(low - top) < 0.045 ? low - top : 0;
-  if (Math.abs(all) < 0.0018 && Math.abs(change) < 0.004) return grey;
-  const out = new Uint8Array(grey.length).fill(255);
-  for (let y = 0; y < h; y++) {
-    const slope = change ? top + change * Math.min(1, Math.max(0, (y / h - 0.225) / 0.55)) : all;
-    for (let x = 0; x < w; x++) { const from = y + Math.round(slope * (x - w / 2)); if (from >= 0 && from < h) out[y * w + x] = grey[from * w + x]; }
+  const every = xs.map((_, i) => i), whole = find(every, 0, 0.075, 0.005), all = sharp(every, whole.best) > 1.06 * sharp(every, 0) ? whole.best : 0;
+  const wide = sw / COLUMNS, high = sh / BANDS, local = [], weight = [];
+  for (let b = 0; b < BANDS; b++) for (let c = 0; c < COLUMNS; c++) {
+    const cx = (c + 0.5) * wide - sw / 2, cy = (b + 0.5) * high, list = every.filter((i) => Math.abs(xs[i] - cx) < 0.95 * wide && Math.abs(ys[i] - cy) < 0.8 * high);
+    if (list.length < 90) { local.push(all); weight.push(0); continue; }
+    const { best, top } = find(list, all, 0.15, 0.01, cx), clear = top / Math.max(1, sharp(list, all, cx));
+    local.push(best); weight.push(Math.abs(best - all) > 0.145 ? 0 : Math.min(1, list.length / 400) * Math.min(1, clear)); // (at the end of the reach it is no slope but chance)
+  }
+  // Paper bends smoothly: each part is taken together with the parts around it.
+  const even = local.map((_, k) => {
+    const b = (k / COLUMNS) | 0, c = k % COLUMNS, near = [];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const y = b + j, x = c + i, q = y * COLUMNS + x; if (y >= 0 && x >= 0 && y < BANDS && x < COLUMNS && weight[q] > 0.15) near.push(local[q]); }
+    if (near.length < 3) return all;
+    near.sort((p, q) => p - q); const mid = near[near.length >> 1], own = weight[k] > 0.15 && Math.abs(local[k] - mid) < 0.03 ? local[k] : mid;
+    return (own + mid) / 2;
+  });
+  if (even.every((s) => Math.abs(s) < 0.0035)) return null;
+  const shift = shiftOf(even, sw, sh), moved = ys.slice(), before = sharp(every, 0); every.forEach((i) => { ys[i] = Math.max(0, Math.min(sh - 1, ys[i] - shift(xs[i] + sw / 2, ys[i]))); });
+  const after = sharp(every, 0); if (after > 1.05 * before) return even;
+  every.forEach((i) => { ys[i] = moved[i]; }); return all && sharp(every, all) > 1.06 * before ? even.map(() => all) : null;
+}
+
+/** For a place on the level page, how far down the same place stands on the crooked one: (x, y) => pixels. */
+export function shiftOf(slopes, w, h) {
+  const sums = slopes.map(() => 0), wide = w / COLUMNS, at = (b, x) => { const f = Math.max(0, Math.min(COLUMNS - 1, (x / wide) | 0)), k = b * COLUMNS + f; return sums[k] + slopes[k] * (x - f * wide); };
+  for (let b = 0; b < BANDS; b++) { for (let c = 1; c < COLUMNS; c++) sums[b * COLUMNS + c] = sums[b * COLUMNS + c - 1] + slopes[b * COLUMNS + c - 1] * wide; const middle = at(b, w / 2); for (let c = 0; c < COLUMNS; c++) sums[b * COLUMNS + c] -= middle; } // (the middle of the page stays where it is)
+  return (x, y) => { const f = Math.max(0, Math.min(BANDS - 1, (y / h) * BANDS - 0.5)), b = Math.min(BANDS - 2, f | 0); return at(b, x) * (1 - f + b) + at(b + 1, x) * (f - b); };
+}
+
+/** Brings crooked lines level by sliding the columns of the picture up or down. */
+export function straighten(pixels, w, h, slopes, size = 1) {
+  const out = new pixels.constructor(pixels.length).fill(255), shift = shiftOf(slopes, w, h), step = 8;
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x++) {
+    const a = shift(x, y), z = shift(x, y + step);
+    for (let j = 0; j < step && y + j < h; j++) {
+      const from = y + j + Math.round(a + ((z - a) * j) / step); if (from < 0 || from >= h) continue;
+      const p = ((y + j) * w + x) * size, q = (from * w + x) * size; for (let k = 0; k < size; k++) out[p + k] = pixels[q + k];
+    }
   }
   return out;
 }
@@ -110,14 +270,10 @@ function flipBadges(grey, w, h) {
   }
 }
 
-/**
- * Finds drawn table lines and wipes them, because they hide the text in the cells.
- * Long strokes inside letters stay: a line must be long or meet a line that crosses it.
- */
-function takeLines(grey, w, h) {
+/** Finds drawn lines: runs of dark pixels, each linked with the runs that touch it on the row before. */
+function strokes(grey, w, h) {
   const dark = (i) => grey[i] < 150;
-  const find = (across, along, step, next, least) => {
-    // Runs of dark pixels, linked with runs that touch them on the row before.
+  return (across, along, step, next, least, share = 0.03) => {
     const lines = [];
     let open = [];
     for (let a = 0; a < across; a++) {
@@ -147,9 +303,26 @@ function takeLines(grey, w, h) {
       }
       open = still;
     }
-    return lines.filter((l) => !l.gone && l.a1 - l.a0 <= Math.max(9, 0.03 * (l.to - l.from)) );
+    return lines.filter((l) => !l.gone && l.a1 - l.a0 <= Math.max(9, share * (l.to - l.from)));
   };
-  const unit = Math.max(w, h) / 2200; // sizes below are for a page at 200 dpi
+}
+
+/** Wipes the frame drawn around a page. In a photo it leans, and would be read as a "1" beside every line. */
+function takeFrame(grey, w, h, long = 0.25) {
+  const find = strokes(grey, w, h), unit = Math.max(w, h) / 2200, least = Math.round(16 * unit);
+  const across = find(h, w, 1, w, least, 0.08).filter((l) => l.to - l.from > Math.max(560 * unit, 1.6 * long * w)), down = find(w, h, w, 1, least, 0.22).filter((l) => l.to - l.from > long * h);
+  for (const [list, flat] of [[across, true], [down, false]]) for (const l of list) for (const [a, f, t] of l.cells) for (let d = -1; d <= 1; d++) {
+    const line = a + d; if (line < 0 || line >= (flat ? h : w)) continue;
+    for (let b = Math.max(0, f - 1); b < Math.min(flat ? w : h, t + 1); b++) grey[flat ? line * w + b : b * w + line] = 255;
+  }
+}
+
+/**
+ * Finds drawn table lines and wipes them, because they hide the text in the cells.
+ * Long strokes inside letters stay: a line must be long or meet a line that crosses it.
+ */
+function takeLines(grey, w, h) {
+  const find = strokes(grey, w, h), unit = Math.max(w, h) / 2200; // sizes below are for a page at 200 dpi
   const H = find(h, w, 1, w, Math.round(38 * unit)).filter((l) => l.to - l.from >= 90 * unit);
   const V = find(w, h, w, 1, Math.round(30 * unit)).filter((l) => l.to - l.from >= 34 * unit);
   const near = 7 * unit;
@@ -159,6 +332,7 @@ function takeLines(grey, w, h) {
     hs = hs.filter((l) => l.to - l.from > 260 * unit || vs.filter((v) => meets(l, v)).length >= 2);
     vs = vs.filter((l) => l.to - l.from > 420 * unit || hs.filter((x) => meets(l, x)).length >= 2);
   }
+  takeFrame(grey, w, h);
   const rules = [];
   for (const [list, flat] of [[hs, true], [vs, false]]) for (const l of list) {
     for (const [a, f, t] of l.cells) for (let d = -1; d <= 1; d++) {

@@ -1,11 +1,11 @@
 // The study file: a cover, the slides that were asked about with their questions, then the next slides, two on a page.
 
 import { PdfOut } from "./pdf-out.js";
-import { Pen, card, strip, ready, INK, SOFT, FORM, LINE, WASH } from "./draw.js";
+import { Pen, card, note, strip, ready, INK, SOFT, FORM, LINE, WASH } from "./draw.js";
 import { lay, draw } from "./bubbles.js";
-import { count } from "./words.js";
+import { count, answerOf, fromOf } from "./words.js";
 
-const W = 595, H = 842, M = 26, INNER = W - 2 * M, PX = 1360;
+const W = 595, H = 842, M = 26, INNER = W - 2 * M, PX = 1360, PAD = 8;
 
 async function cover({ name, total, asked, next, marks, rows, tested, papers }) {
   const pen = new Pen(PX, 1978), c = pen.ctx, questions = rows.reduce((n, r) => n + r.questions, 0);
@@ -29,34 +29,42 @@ async function cover({ name, total, asked, next, marks, rows, tested, papers }) 
 }
 
 /**
- * @param {{name:string,total:number,slides:object[],marks:Map,rows:object[],papers:string[],tested:string,asked:{slide:object,cards:object[],times:number}[],next:object[]}} plan
+ * @param {{name:string,slides:object[],marks:Map,rows:object[],papers:string[],tested:string,asked:{slide:object,cards:object[],times:number}[],next:object[]}} plan
  * @param {(slide:object)=>Promise<Blob>} picture JPEG of a slide, with its `shape`
  */
 export async function studyPdf(plan, picture, { onStep, signal, label }) {
   await ready();
-  const out = new PdfOut(plan.name || "ملف المذاكرة", "@mansouer_"), put = (blob) => ({ id: out.picture(blob, blob.shape.w, blob.shape.h), ratio: blob.shape.h / blob.shape.w });
+  const out = new PdfOut(plan.name || "ملف المذاكرة", "@mansouer_"), put = (blob) => ({ id: out.picture(blob, blob.shape.w, blob.shape.h), ratio: blob.shape.h / blob.shape.w }), notes = new Map();
   const steps = plan.asked.length + plan.next.length; let done = 0;
   const stop = () => { if (signal?.aborted) throw new DOMException("stopped", "AbortError"); };
   const front = put(await cover({ ...plan, total: plan.slides.length, asked: plan.asked.length, next: plan.next.length }));
   out.page(W, H, [{ id: front.id, x: M, y: M, w: INNER, h: INNER * front.ratio }]);
   let list = [], y = M;
   const turn = () => { if (list.length) out.page(W, H, list); list = []; y = M; }, place = (p, w = INNER) => { list.push({ id: p.id, x: M + (INNER - w) / 2, y, w, h: w * p.ratio }); y += w * p.ratio; };
-  for (const [part, items] of [["asked", plan.asked], ["next", plan.next.map((slide) => ({ slide, cards: [], times: 0 }))]]) {
+  /** A question as it was cut out of its paper, its letters as large as in print, with a thin frame around it. */
+  const question = async (q) => {
+    const words = answerOf(q), key = `${fromOf(q)}|${words}`; if (!notes.has(key)) notes.set(key, put(await note(PX, fromOf(q), words && `الجواب: ${words}`))); const under = notes.get(key);
+    if (!q.cut) { const c = put(await card(q, PX)); return { pic: c, w: INNER, h: INNER * c.ratio, pad: 0, under }; }
+    const { w, h, high, jpeg } = q.cut, pic = put(Object.assign(new Blob([jpeg]), { shape: { w, h } })), wide = Math.min(INNER - 2 * PAD, (w * 11.5) / high), tall = H - 2 * M - 90, k = Math.min(1, tall / (wide * pic.ratio)); return { pic, w: wide * k, h: wide * k * pic.ratio, pad: PAD, rtl: q.cut.rtl, under };
+  };
+  for (const items of [plan.asked, plan.next.map((slide) => ({ slide, cards: [], times: 0 }))]) {
     turn();
     for (const { slide, cards, times } of items) {
       stop();
-      const say = label(slide), bar = put(await strip(PX, say.number, say.unit, times ? `انسأل ${count(times, "time")}` : "")), pic = put(await picture(slide)), marks = [];
-      for (const q of cards) marks.push(put(await card(q, PX)));
-      const wide = Math.min(INNER, (part === "next" ? (H - 2 * M - 14) / 2 - 32 : cards.length ? 480 : 730) / pic.ratio), all = INNER * bar.ratio + 3 + wide * pic.ratio + 9 + marks.reduce((n, p) => n + INNER * p.ratio + 8, 0);
-      if (y > M && y + all > H - M + 10) turn();
-      place(bar); y += 3; place(pic, wide); y += 9;
+      const say = label(slide), bar = put(await strip(PX, say.number, say.unit, times > 1 ? `جا ${count(times, "time")}` : "")), pic = put(await picture(slide)), asks = [];
+      for (const q of cards) asks.push(await question(q));
+      const tallOf = (q) => q.h + 2 * q.pad + INNER * q.under.ratio + 7, room = H - 2 * M, own = asks.reduce((n, q) => n + tallOf(q), 0), head = INNER * bar.ratio + 10;
+      // Two slides on a page wherever they stay readable with their questions; else the slide is as large as the page allows, and gives way so that a short question stays with it.
+      const pair = room / 2 - own - head - 14, tall = Math.min(INNER * pic.ratio, pair > 235 ? pair : Math.max(250, Math.min(470, own < room - 300 ? room - own - head - 24 : 470))), wide = Math.min(INNER, tall / pic.ratio), all = head + wide * pic.ratio + Math.min(own, room - 300);
+      if (y > M && y + all > H - M + 6) turn();
+      place(bar); y += 3; list.push({ x: M + (INNER - wide) / 2, y, w: wide, h: wide * pic.ratio }); place(pic, wide); y += 7;
       let again = null;
-      for (const p of marks) { // the questions follow, on another page when there are many
-        const w = INNER * Math.min(1, (H - 2 * M - 40) / (INNER * p.ratio));
-        if (y + w * p.ratio > H - M) { turn(); again ??= put(await strip(PX, say.number, "باقي أسئلته", "")); place(again); y += 6; }
-        place(p, w); y += 8;
+      for (const q of asks) { // they follow, on another page when there are many
+        if (y + tallOf(q) - 7 > H - M + 4) { turn(); again ??= put(await strip(PX, say.number, "باقي أسئلته", "")); place(again); y += 6; }
+        const w = q.pad ? INNER : q.w; if (q.pad) list.push({ x: M, y, w, h: q.h + 2 * q.pad });
+        list.push({ id: q.pic.id, x: q.pad ? (q.rtl ? M + INNER - q.pad - q.w : M + q.pad) : M, y: y + q.pad, w: q.w, h: q.h }); y += q.h + 2 * q.pad + 1; place(q.under); y += 6;
       }
-      y += 8; onStep?.(++done, steps);
+      y += 12; onStep?.(++done, steps);
     }
   }
   turn();

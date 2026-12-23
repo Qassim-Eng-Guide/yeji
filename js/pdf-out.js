@@ -18,11 +18,11 @@ export class PdfOut {
   }
   /** A JPEG picture that pages can show. */
   picture(blob, w, h) { return this.object(this.next++, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${blob.size} >>`, blob); }
-  /** A page of pictures, each placed from the top left corner, in points. */
+  /** A page of pictures, and of frames around them (those without an `id`), each placed from the top left corner, in points. */
   page(width, height, list) {
-    const f = (n) => +n.toFixed(2), draw = bytes(list.map((p) => `q ${f(p.w)} 0 0 ${f(p.h)} ${f(p.x)} ${f(height - p.y - p.h)} cm /P${p.id} Do Q`).join("\n"));
+    const f = (n) => +n.toFixed(2), draw = bytes(list.map((p) => (p.id ? `q ${f(p.w)} 0 0 ${f(p.h)} ${f(p.x)} ${f(height - p.y - p.h)} cm /P${p.id} Do Q` : `q 0.72 0.75 0.8 RG 0.8 w ${f(p.x)} ${f(height - p.y - p.h)} ${f(p.w)} ${f(p.h)} re S Q`)).join("\n"));
     const content = this.object(this.next++, `<< /Length ${draw.length} >>`, draw);
-    this.pages.push(this.object(this.next++, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(width)} ${f(height)}] /Resources << /XObject << ${[...new Set(list.map((p) => p.id))].map((id) => `/P${id} ${id} 0 R`).join(" ")} >> >> /Contents ${content} 0 R >>`));
+    this.pages.push(this.object(this.next++, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(width)} ${f(height)}] /Resources << /XObject << ${[...new Set(list.map((p) => p.id).filter(Boolean))].map((id) => `/P${id} ${id} 0 R`).join(" ")} >> >> /Contents ${content} 0 R >>`));
   }
   /** @returns {Blob} */
   finish() {

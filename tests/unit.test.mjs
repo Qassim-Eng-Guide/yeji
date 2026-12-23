@@ -9,7 +9,10 @@ import { order, families, selfTest } from "../js/rank.js";
 import { count } from "../js/words.js";
 import { PdfOut } from "../js/pdf-out.js";
 import { example } from "../js/example.js";
-import { real } from "../js/real.js";
+import { questionsIn } from "../js/photo.js";
+import { mender } from "../js/mend.js";
+import { gridOf, ownerOf } from "../engine/src/layout/columns.js";
+import { layoutPage } from "../engine/src/layout/page.js";
 
 const files = [{ name: "قهوة.pptx", doc: example.doc }], { slides, units } = slidesOf(files), ready = prepare(files, slides), papers = example.papers.map(([, text]) => questionsOf(text));
 const short = (q) => [q.text, q.options.length, q.answer];
@@ -89,8 +92,42 @@ test("the study file is a sound PDF", async () => {
   for (let id = 1; id < out.next; id++) assert.ok(text.slice(+rows[id - 1].slice(0, 10)).startsWith(`${id} 0 obj`), `object ${id}`);
   assert.match(text, /\/Count 2/); assert.match(text, /\/Title <FEFF0645/);
 });
-test("the numbers written on the first page are those of the real course", () => {
-  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8"), percent = Math.round((100 * real.curve[160]) / real.hidden);
-  assert.equal(real.asked.length, 65); assert.equal(real.total, 427); assert.equal(new Set([...real.asked, ...real.next]).size, real.asked.length + real.next.length);
-  assert.ok(page.includes(`أول 160 سلايد في ترتيب الأداة فيها جواب ${percent}%`)); assert.equal(Math.round((100 * 65) / 427), 15);
+test("where every question and option stands in the text", () => {
+  const where = new Map(), list = questionsOf("عنوان الاختبار\n\n1- عاصمة السعودية:\nأ) جدة\n✓ ب) الرياض\n\n2- البن الخولاني من جازان ( صح )\n3- ما أول ميناء صدّر القهوة؟\nالإجابة: المخا", where), at = list.map((q) => where.get(q));
+  assert.deepEqual(at.map((w) => [w.from, w.to]), [[2, 5], [6, 6], [7, 8]]); assert.deepEqual(at[0].options, [[3, 3], [4, 4]]); assert.deepEqual(at[2].answers, [8]);
+  assert.deepEqual(at.map((w) => w.shown), [true, true, false]); // the paper gives the answer away by a tick, or by a word between brackets
+});
+test("options set in two columns are read in the order of their letters", () => {
+  assert.deepEqual(questionsOf("1- سؤال أول هنا:\nأ- واحد ج- ثلاثة\nب- اثنان د- أربعة\n2- سؤال ثانٍ هنا:\nأ- نعم\nب- لا").map((q) => q.options), [["واحد", "اثنان", "ثلاثة", "أربعة"], ["نعم", "لا"]]);
+});
+
+test("a photographed exam: numbers that go up, and options that belong to them", () => {
+  const pages = JSON.parse(readFileSync(new URL("photo.json", import.meta.url), "utf8")), { questions } = questionsIn(pages), bare = (t) => t.replace(/[^\p{L}\d]/gu, "");
+  assert.deepEqual(questions.map((q) => q.n), [1, 2, 3, 4, 5, 6, 7]); assert.deepEqual(questions.map((q) => q.options.length), [4, 4, 4, 4, 4, 4, 4]);
+  assert.equal(bare(questions[5].options[1].text), "اكتفيت"); assert.equal(bare(questions[4].options[3].text), "تحميصداكن"); // (the last option stands on a line of its own)
+});
+test("what is wrapped under an option belongs to it", () => {
+  const cells = [{ x0: 300, x1: 400 }, { x0: 150, x1: 250 }], way = { rtl: true, size: 12, end: 40 };
+  assert.equal(ownerOf({ x0: 200, x1: 249, first: 30 }, cells, way), 1); // under the second one
+  assert.equal(ownerOf({ x0: 360, x1: 400, first: 30 }, cells, way), 0); // the second one had room left: the first was wrapped in its column
+  assert.equal(ownerOf({ x0: 360, x1: 400, first: 30 }, [cells[0], { x0: 45, x1: 280 }], way), 1); // the second one ran to the end of the line
+  assert.equal(gridOf([300, 301, 300, 299].map((at) => ({ at, size: 12 })), false), 1); assert.equal(gridOf([300, 210, 260].map((at) => ({ at, size: 12 })), false), -1); assert.equal(gridOf([], true), -1);
+});
+test("lines of an exam run across the page, however far apart its options stand", () => {
+  const put = (text, x, y) => [...text].map((s, i) => ({ s, x0: x + 6 * i, x1: x + 6 * i + 5.5, y, size: 11, turn: 0, space: s === " ", marks: "", raw: s, font: {}, order: x + i })), row = (list, y) => list.flatMap(([text, x]) => put(text, x, y));
+  const clusters = [...put("1- First question here:", 50, 60), ...row([["A- one", 60], ["B- two", 210], ["C- three", 360]], 80), ...put("2- Second question here:", 50, 120), ...row([["A- alpha and", 60], ["B- beta", 210], ["C- gamma", 360]], 140), ...put("its tail", 60, 155), ...put("3- Third question here:", 50, 190), ...row([["A- red", 60], ["B- green", 210], ["C- blue", 360]], 210)];
+  const { blocks } = layoutPage({ width: 600, height: 800, clusters, glyphs: [], rules: [], boxes: [], images: [] }, { rtl: false, exam: true }); assert.deepEqual(blocks.map((b) => b.text), ["1- First question here:", "A- one", "B- two", "C- three", "2- Second question here:", "A- alpha and its tail", "B- beta", "C- gamma", "3- Third question here:", "A- red", "B- green", "C- blue"]);
+});
+test("words that were misread are mended with the words of the slides", () => {
+  const mend = mender(slides); assert.equal(mend("نقص الاستحلاص"), "نقص الاستخلاص"); assert.equal(mend("الاراييكا والروبوسنا"), "الارابيكا والروبوستا"); assert.equal(mend("زلزال"), "زلزال"); // no word of theirs looks like it
+  const [q] = questionsOf("1- كوب طعنه حامص، السيب غالبا:\nأ) زيادة الاستحلاص\nب) نفص الاستخلاض"), found = link(ready, { ...q, photo: true }); assert.equal(found.list[0].id + 1, 21); assert.ok(found.found);
+});
+test("a piece of paper fits every screen: nothing is lost, and options stand under one another", async () => {
+  globalThis.ResizeObserver = globalThis.IntersectionObserver = class { observe() {} }; const { plan, optionsIn, STEM } = await import("../js/clip.js"), { cuts } = await import("../js/example-cuts.js");
+  for (const c of cuts.flat()) {
+    assert.equal(optionsIn(c), 4); const ink = c.lines.flatMap((l) => l.words).length, wide = (m) => m.reduce((n, [, , w]) => n + w, 0), all = wide(plan(c, 900).moves);
+    for (const width of [230, 330, 620]) { const p = plan(c, width); assert.ok(p.moves.every(([, , , , x, y, w, h]) => x > -1 && x + w < width + 1 && y >= 0 && y + h <= p.h + 1), "inside its box"); assert.ok(Math.abs(wide(p.moves) - all) < 0.35 * all && ink > 4); }
+    const parts = [STEM, 0, 1, 2, 3].map((only) => plan(c, 330, { only })); assert.ok(parts.every((p) => p.moves.length)); assert.ok(parts.reduce((n, p) => n + p.moves.length, 0) >= 5);
+  }
+  assert.ok(cuts[0].every((c) => c.right >= 0 && c.bare)); // the photo has its answers highlighted, and a copy without them
 });

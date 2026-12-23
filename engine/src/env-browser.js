@@ -4,7 +4,7 @@
 import * as pdfjs from "../vendor/pdfjs/pdf.mjs";
 import tesseract from "../vendor/tesseract/tesseract.js";
 import { createReader } from "./ocr.js";
-import { prepare } from "./picture.js";
+import { prepare, sheet as sheetOf } from "./picture.js";
 import { TooBig } from "./office/xml.js";
 
 const vendor = new URL("../vendor/", import.meta.url).href;
@@ -65,7 +65,7 @@ export async function openPdf(data, password, more = {}) {
 
 let helper = null, count = 0;
 const waiting = new Map();
-function clean(image) {
+function clean(image, { look, paper } = {}) {
   helper ??= (() => {
     try {
       const w = new Worker(new URL("./picture-worker.js", import.meta.url), { type: "module" });
@@ -75,11 +75,11 @@ function clean(image) {
     } catch { return false; }
   })();
   const { width, height } = image;
-  if (!helper) return prepare(image);
+  if (!helper) return look ? sheetOf(image, look) : prepare(image, paper);
   return new Promise((done, fail) => {
     const id = ++count;
     waiting.set(id, { done, fail: () => fail(new Error("picture worker")) });
-    helper.postMessage({ id, pixels: image.data.buffer, width, height }, [image.data.buffer]);
+    helper.postMessage({ id, pixels: image.data.buffer, width, height, look, paper }, [image.data.buffer]);
   });
 }
 
@@ -92,17 +92,25 @@ function sheet(width, height) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   return { canvas, ctx };
 }
-async function finish({ canvas, ctx }) {
+async function finish({ canvas, ctx }, paper) {
   const take = () => ctx.getImageData(0, 0, canvas.width, canvas.height);
   let ready;
-  try { ready = await clean(take()); } catch { ready = prepare(take()); }
+  try { ready = await clean(take(), { paper }); } catch { ready = prepare(take(), paper); }
   canvas.width = canvas.height = 0; // phones run out of canvas memory quickly
   return { ...ready, file: ready.file };
 }
 
-export async function render(page, scale, turn = 0) {
+/** The picture of a page as a scanner would give it. See `sheet` in picture.js. */
+export async function scan({ canvas, ctx }, look) {
+  const { width, height } = canvas, take = () => ctx.getImageData(0, 0, width, height); let seen;
+  try { seen = await clean(take(), { look }); } catch { seen = sheetOf(take(), look); }
+  canvas.width = canvas.height = 0;
+  return { ...seen, width, height };
+}
+
+export async function render(page, scale, turn = 0, paper = false) {
   const s = await paint(page, scale, turn);
-  return finish(s);
+  return finish(s, paper);
 }
 /** A page as a canvas, also used to show the original beside its text. */
 export async function paint(page, scale, turn = 0) {
@@ -123,13 +131,14 @@ export async function openImage(bytes, type) {
   return {
     width, height,
     close: () => image.close?.(),
-    async draw(scale, turn = 0) {
+    async draw(scale, turn = 0, paper = false) { return finish(this.paint(scale, turn), paper); },
+    paint(scale, turn = 0) {
       const w = width * scale, h = height * scale, side = turn % 180 !== 0, s = sheet(side ? h : w, side ? w : h);
       s.ctx.imageSmoothingQuality = "high";
       s.ctx.translate(s.canvas.width / 2, s.canvas.height / 2);
       s.ctx.rotate((turn * Math.PI) / 180);
       s.ctx.drawImage(image, -w / 2, -h / 2, w, h);
-      return finish(s);
+      return s;
     },
   };
 }

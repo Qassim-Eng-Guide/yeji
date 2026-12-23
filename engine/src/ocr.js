@@ -191,7 +191,7 @@ export function createReader(load, lanes = 1) {
       for (const w of words) if (!/[A-Za-z]/.test(w.text)) w.text = fixArabicWord(w.text);
       const real = words.filter((w) => /[\p{L}\d]/u.test(w.text));
       const confidence = real.length ? real.reduce((n, w) => n + w.conf * w.text.length, 0) / real.reduce((n, w) => n + w.text.length, 0) : 0;
-      return { words, confidence, rules: image.rules || [] };
+      return { words, confidence, rules: image.rules || [], tilt: image.tilt || null };
     },
     async close() { for (const w of workers.values()) await (await w).terminate(); workers.clear(); },
   };
@@ -207,9 +207,12 @@ function straighten(text) {
     .replace(/^\)([^()]{2,})$/u, "($1");
 }
 
+const tallOf = (list) => middle(list.map((w) => w.high));
+
 /**
  * OCR words as letters for the layout engine, in page points. A page that was
  * scanned a little crooked is straightened, and words of one line share its height.
+ * `places` keeps the words of every line where they stand on the picture: [text, x0, y0, x1, y1].
  */
 export function asPage({ words, rules }, scale) {
   // Specks and stains read as tiny doubtful marks.
@@ -223,8 +226,9 @@ export function asPage({ words, rules }, scale) {
   }
   const long = [...lines.keys()].filter((l) => lines.get(l).length > 4 && l.bbox.x1 - l.bbox.x0 > 300);
   const tilt = long.length > 2 ? middle(long.map((l) => (l.baseline.y1 - l.baseline.y0) / Math.max(1, l.baseline.x1 - l.baseline.x0))) : 0;
-  const out = [];
+  const out = [], places = [];
   for (const [, list] of lines) {
+    places.push({ words: list.map((w) => [w.text, ...[w.x0, w.y0, w.x1, w.y1].map((v) => Math.round((10 * v) / scale) / 10)]), y: middle(list.map((w) => w.y)) / scale, high: tallOf(list) / scale });
     // ".2" at the right edge is the number of the item, not part of the Latin words beside it.
     const first = list.reduce((a, b) => (b.x1 > a.x1 ? b : a)), lead = /^\.(\d{1,3}|[٠-٩]{1,3})$/.exec(first.text);
     if (lead && list.length > 1) { first.text = `${lead[1]}.`; first.lead = true; }
@@ -239,5 +243,5 @@ export function asPage({ words, rules }, scale) {
   }
   // Table lines, straightened with the text.
   const lined = rules.map((r) => ({ h: r.h, at: (r.at - (r.h ? tilt : -tilt) * ((r.from + r.to) / 2)) / scale, from: r.from / scale, to: r.to / scale, w: 1 }));
-  return { clusters: out, rules: lined };
+  return { clusters: out, rules: lined, places };
 }

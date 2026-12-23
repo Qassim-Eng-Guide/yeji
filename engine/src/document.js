@@ -18,7 +18,7 @@ function joinLabels(blocks) {
   for (const b of blocks) {
     const last = out[out.length - 1];
     const label = b.kind === "text" && b.text.length < 60 && LABEL.test(b.text);
-    if (label && last?.label) last.text += ` · ${b.text.replace(/ \| /g, " · ")}`;
+    if (label && last?.label) { last.text += ` · ${b.text.replace(/ \| /g, " · ")}`; last.parts = [...(last.parts || []), ...(b.parts || [])]; }
     else out.push(label ? { ...b, label } : b);
   }
   return out;
@@ -105,18 +105,18 @@ export function assemble(pages) {
     const blocks = [];
     for (const b of p.blocks) {
       if (b.kind === "image") { blocks.push({ kind: "image" }); continue; }
-      if (b.kind !== "text") { blocks.push({ kind: "table", rows: b.rows, rtl: b.rtl }); continue; }
+      if (b.kind !== "text") { blocks.push({ kind: "table", rows: b.rows, rtl: b.rtl, parts: b.parts }); continue; }
       const edge = p.height && atEdge(b, p);
       if (edge && pages.length > 1 && PAGE_NUMBER.test(b.text)) continue;
       const k = key(b.text);
       if (edge && repeated.has(k)) { // say a running title once
-        if (!said.has(k)) blocks.push({ kind: "text", text: b.text });
+        if (!said.has(k)) blocks.push({ kind: "text", text: b.text, parts: b.parts });
         said.add(k);
         continue;
       }
       const level = p.styled ? b.level || 0 : headingLevel(b, p.source === "ocr" ? scan : print, p.source === "ocr");
-      if (level) blocks.push({ kind: "heading", level, text: b.text });
-      else blocks.push({ kind: "text", text: b.text, item: b.item || LIST_ITEM.test(b.text) || OPTION.test(b.text) });
+      if (level) blocks.push({ kind: "heading", level, text: b.text, parts: b.parts });
+      else blocks.push({ kind: "text", text: b.text, parts: b.parts, item: b.item || LIST_ITEM.test(b.text) || OPTION.test(b.text) });
     }
     return { ...p, blocks: joinLabels(blocks) };
   });

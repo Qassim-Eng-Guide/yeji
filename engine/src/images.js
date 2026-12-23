@@ -20,7 +20,7 @@ export async function readImageFile(bytes, type, env, { ocr = "auto", onPage } =
   try {
     if (ocr !== "never" && env.reader) {
       const read = await readImage(image, env), found = judge(blocksText(read.blocks));
-      if (found.letters >= 4 && read.confidence >= 40) Object.assign(page, { source: "ocr", blocks: read.blocks, confidence: read.confidence, width: read.width, height: read.height, rtl: read.rtl });
+      if (found.letters >= 4 && read.confidence >= 40) Object.assign(page, { source: "ocr", blocks: read.blocks, confidence: read.confidence, width: read.width, height: read.height, rtl: read.rtl, view: read.view });
     }
   } finally { image.close?.(); }
   await onPage?.(1, 1, page);

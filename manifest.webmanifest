@@ -1,0 +1,18 @@
+{
+  "name": "يجي؟",
+  "short_name": "يجي؟",
+  "description": "كل سؤال من الاختبارات السابقة تحت السلايد اللي جا منه، وتختبر نفسك.",
+  "lang": "ar",
+  "dir": "rtl",
+  "id": "./app.html",
+  "start_url": "./app.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eff1f5",
+  "theme_color": "#eff1f5",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

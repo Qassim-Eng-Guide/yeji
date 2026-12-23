@@ -3,7 +3,7 @@
 
 import { letters, wordsOn } from "./words.js";
 
-export const INK = "#2f323a", SOFT = "#767b85", FORM = "#b4234f", LINE = "#efb3c4", WASH = "#fdf1f4";
+export const INK = "#20242e", SOFT = "#59606d", FORM = "#b4234f", LINE = "#d6dae2", WASH = "#fbeef2", MARK = "#ffe45c";
 const FACE = '"Readex Pro",Tahoma,sans-serif', HEAD = 'Changa,"Readex Pro",Tahoma,sans-serif';
 export const ready = () => Promise.all([`400 30px ${FACE}`, `600 30px ${FACE}`, `700 40px ${HEAD}`, `500 40px ${HEAD}`].map((f) => document.fonts.load(f, "يجي؟ Aa1").catch(() => {})));
 const rtl = (t) => { const m = /[\u0590-\u08ff]|[A-Za-z]/.exec(t); return !m || m[0] > "\u0590"; };
@@ -62,9 +62,14 @@ export async function card(q, width) {
     }
   }
   if (q.right < 0 && q.answer) pen.text(`الجواب: ${q.answer}`, { x: pad, width: inner, size: 30, weight: 600, color: FORM });
-  pen.text(q.from.join("، "), { x: pad, width: inner, size: 23, color: SOFT }); pen.y += 16;
-  pen.box(1.5, 1.5, width - 3, pen.y - 3, { stroke: LINE, line: 2.5 });
+  pen.y += 18; pen.box(1.5, 1.5, width - 3, pen.y - 3, { stroke: "#b8c0cc", line: 2.5 });
   return pen.blob();
+}
+/** A small line under a question: the papers that asked it, and its answer where the paper does not show it. */
+export async function note(width, text, answer = "") {
+  const pen = new Pen(width, 400), pad = 6; if (answer) pen.text(answer, { x: pad, width: width - 2 * pad, size: 26, weight: 600 });
+  pen.text(text, { x: pad, width: width - 2 * pad, size: 23, color: SOFT, most: 2 });
+  return pen.blob(pen.y + 4);
 }
 
 /** The line above a slide: its number, its lecture, and how often it was asked about. */

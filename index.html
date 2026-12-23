@@ -2,17 +2,18 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>يجي؟ اعرف أي سلايدات تجي منها أسئلة الاختبار</title>
-<meta name="description" content="أداة مجانية ومفتوحة المصدر: تعطيها سلايدات مادتك وأسئلة السنوات السابقة، وتطلع لك السلايدات اللي تجي منها الأسئلة. كل شيء داخل جهازك.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>يجي؟ كل سؤال تحت السلايد اللي جا منه</title>
+<meta name="description" content="حط سلايدات مادتك واختبارات السنوات السابقة، ويطلع لك كل سؤال مقصوص من ورقته تحت السلايد اللي جا منه، وتختبر نفسك. مجاني، وملفاتك ما تطلع من جهازك.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eff1f5">
 <meta name="author" content="منصور @mansouer_">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <link rel="canonical" href="https://qassim-eng-guide.github.io/yeji/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_SA">
 <meta property="og:url" content="https://qassim-eng-guide.github.io/yeji/">
-<meta property="og:title" content="يجي؟ اعرف أي سلايدات تجي منها الأسئلة">
-<meta property="og:description" content="427 سلايد، وكل أسئلة الاختبارات السابقة جت من 65 منها. وش الرقم في مادتك؟">
+<meta property="og:title" content="يجي؟ كل سؤال تحت السلايد اللي جا منه">
+<meta property="og:description" content="حط السلايدات والاختبارات السابقة، وذاكر اللي يجي أول، واختبر نفسك.">
 <meta property="og:image" content="https://qassim-eng-guide.github.io/yeji/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -20,70 +21,63 @@
 <meta name="twitter:creator" content="@mansouer_">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<main class="paper">
-  <header class="head">
-    <div><p><b>المادة:</b> مادتك أنت</p><p><b>الزمن:</b> دقائق</p></div>
-    <div class="name"><h1>يجي؟</h1></div>
-    <div><p><b>السعر:</b> مجاني</p><p><b>ملفاتك:</b> تبقى عندك</p></div>
-  </header>
-  <section class="open">
-    <p class="say">عطه سلايدات مادتك وأسئلة السنوات السابقة، ويطلع لك السلايدات اللي تجي منها الأسئلة.</p>
-    <p class="row"><a class="oval full" href="app.html">ابدأ بمادتك</a><a class="oval" href="app.html#example">شف مثال جاهز</a></p>
+<header class="bar"><div>
+  <a class="mark" href="./" aria-label="يجي؟"><img src="icon.svg" alt="" width="30" height="30">يجي؟</a>
+  <nav><a class="link" href="#how">كيف تستخدمه</a><a class="link" href="#asked">أسئلة تتكرر</a></nav>
+</div></header>
+
+<main>
+  <section class="hero">
+    <h1>أسئلة الفاينل، كل سؤال تحت السلايد اللي جا منه</h1>
+    <p>حط سلايدات مادتك واختبارات السنوات السابقة، وتعرف وش تذاكر أول، وتختبر نفسك.</p>
+    <div class="stack"><a class="go" href="app.html">ابدأ الحين</a><a class="alt" href="app.html#example">شف مثال</a></div>
+    <p class="quiet">مجاني، بدون تسجيل، وملفاتك ما تطلع من جهازك.</p>
   </section>
 
-  <section class="ask" id="q1">
-    <h2><span>السؤال الأول:</span> كم سلايد جت منه كل الأسئلة؟</h2>
-    <p>مادة حقيقية فيها 427 سلايد، ولها 4 نماذج اختبارات سابقة فيها 114 سؤال.</p>
-    <div class="choices" id="choices" role="group" aria-label="اختر الإجابة">
-      <button><i>أ</i><span>350</span></button><button><i>ب</i><span>240</span></button><button><i>ج</i><span>140</span></button><button data-right><i>د</i><span>65</span></button>
-    </div>
-    <p class="answer" id="answer" role="status" hidden></p>
-    <figure class="sheet"><canvas id="sheet" role="img" aria-label="ورقة إجابة فيها 427 دائرة، دائرة لكل سلايد. بعد الإجابة تتظلل 65 دائرة جت منها الأسئلة."></canvas><figcaption class="note" id="sheet-note">كل دائرة سلايد. اختر إجابتك وشوف.</figcaption></figure>
+  <section class="try" id="try" aria-label="تجربة: سلايد وتحته سؤال جا منه">
+    <div class="deck"><small>سلايد 27</small><h3>آداب التقديم</h3><p>تُمسك الدلة باليد اليسرى، ويُقدّم الفنجال باليمنى ويُصب فيه القليل. <mark>وهزّ الفنجال يعني: اكتفيت.</mark></p></div>
+    <div id="try-ask"></div>
+    <p class="verdict" id="try-say" role="status">جرّب، وش الجواب؟</p>
   </section>
 
-  <section class="ask" id="q2">
-    <h2><span>السؤال الثاني:</span> عندك وقت لكم سلايد؟</h2>
-    <label class="say" for="time" id="time-say">أول 160 سلايد في ترتيب الأداة فيها جواب 87% من أسئلة ما شافتها.</label>
-    <input type="range" id="time" min="0" max="280" value="160" step="5">
-    <p class="quiet">انحسبت كذا: أخفينا كل اختبار عن الأداة، ورتبت السلايدات من الاختبارات الباقية، ثم عدّينا كم سؤال من المخفي جا منها. هذي نتيجة مادة واحدة، والأداة تعيد نفس الاختبار على أسئلة مادتك وتعطيك رقمها.</p>
-  </section>
-
-  <section class="ask">
-    <h2><span>السؤال الثالث:</span> وش أسوي؟</h2>
-    <ol class="steps">
-      <li><i>1</i><div><h3>اختر سلايدات المادة</h3><p>PDF أو PowerPoint، ولو كان الملف كبير.</p></div></li>
-      <li><i>2</i><div><h3>أضف أسئلة السنوات السابقة</h3><p>ملفات، أو نص تلصقه، أو صور. وكل ما زادت النماذج صار الترتيب أدق.</p></div></li>
-      <li><i>3</i><div><h3>ذاكر اللي يجي أول</h3><p>كل سلايد وتحته الأسئلة اللي جت منه بأجوبتها، وتقدر تخفي الأجوبة وتختبر نفسك.</p></div></li>
+  <section class="band" id="how">
+    <h2>كيف تستخدمه</h2>
+    <ol class="guide">
+      <li>
+        <svg viewBox="0 0 132 96" aria-hidden="true"><g fill="#fff" stroke="#20242e" stroke-width="2.2" stroke-linejoin="round"><path d="M34 8h86v50H34z" fill="#e3e8ef"/><path d="M23 19h86v50H23z" fill="#f3f5f8"/><path d="M12 30h86v54H12z"/></g><path d="M91 41H58" stroke="#35607a" stroke-width="6" stroke-linecap="round"/><path d="M91 54H24M91 63H31M91 72H46" stroke="#b9bfca" stroke-width="3.4" stroke-linecap="round"/></svg>
+        <h3><span class="bubble">1</span>حط السلايدات</h3><p>ملف المادة كامل، PDF أو PowerPoint، ولو كان كبير.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 132 96" aria-hidden="true"><path d="M20 6h68v84H20z" fill="#fff" stroke="#20242e" stroke-width="2.2" stroke-linejoin="round"/><path d="M41 32h22v10H41z" fill="#ffe45c"/><path d="M79 20H38M79 37H70M58 37H46M79 54H32M79 68H70M58 68H46" stroke="#8b91a0" stroke-width="3.4" stroke-linecap="round"/><rect x="82" y="34" width="36" height="58" rx="7" fill="#20242e"/><rect x="86" y="40" width="28" height="44" rx="2" fill="#fff"/><path d="M109 49H92M109 57H98M109 68H92M109 76H100" stroke="#8b91a0" stroke-width="2.6" stroke-linecap="round"/></svg>
+        <h3><span class="bubble">2</span>حط الاختبارات السابقة</h3><p>ملف، أو صوّر الورقة بجوالك. وكل ما زادت الاختبارات صارت النتيجة أدق.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 132 96" aria-hidden="true"><path d="M14 6h104v58H14z" fill="#fff" stroke="#20242e" stroke-width="2.2" stroke-linejoin="round"/><path d="M110 18H72" stroke="#35607a" stroke-width="6" stroke-linecap="round"/><path d="M110 31H28M110 40H44" stroke="#b9bfca" stroke-width="3.4" stroke-linecap="round"/><path d="M24 52h84v38H24z" fill="#fff" stroke="#b4234f" stroke-width="2.2" stroke-linejoin="round"/><path d="M99 62H50" stroke="#20242e" stroke-width="3.4" stroke-linecap="round"/><circle cx="95" cy="77" r="6" fill="#20242e"/><circle cx="76" cy="77" r="6" fill="#fff" stroke="#b4234f" stroke-width="2"/><circle cx="57" cy="77" r="6" fill="#fff" stroke="#b4234f" stroke-width="2"/><circle cx="38" cy="77" r="6" fill="#fff" stroke="#b4234f" stroke-width="2"/></svg>
+        <h3><span class="bubble">3</span>ذاكر واختبر نفسك</h3><p>كل سلايد جا منه سؤال يطلع وتحته سؤاله من ورقته. وإذا خلصت، اختبر نفسك.</p>
+      </li>
     </ol>
+    <a class="go" href="app.html">ابدأ الحين</a>
   </section>
 
-  <section class="ask">
-    <h2><span>السؤال الرابع:</span> وش يطلع لي؟</h2>
-    <p>ملف PDF تذاكر منه: السلايدات اللي انسأل عنها، ثم الأقرب لها. هذا ملف المثال الجاهز.</p>
-    <div class="pages"><img src="img/study-1.png" width="680" height="962" loading="lazy" alt="غلاف ملف المذاكرة: 12 سلايد جت منها الأسئلة، وعدد أسئلة كل محاضرة"><img src="img/study-2.png" width="680" height="962" loading="lazy" alt="صفحة فيها سلايد وتحته الأسئلة اللي جت منه، والجواب الصحيح مظلل"><img src="img/study-3.png" width="680" height="962" loading="lazy" alt="صفحة من السلايدات الأقرب، اللي ما جا منها شيء للحين"></div>
+  <section class="band" id="asked">
+    <h2>أسئلة تتكرر</h2>
+    <div class="asked">
+      <details><summary>ملفاتي تنرفع على الإنترنت؟</summary><p>لا. القراءة كلها داخل متصفحك. ما فيه خادم يستقبل ملفاتك، ولا حساب، ولا تتبّع.</p></details>
+      <details><summary>لازم أنزّل شيء؟</summary><p>لا. تفتح من المتصفح في الجوال والكمبيوتر. وإذا تبيها مثل التطبيق: في الآيفون اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وفي الأندرويد من قائمة المتصفح.</p></details>
+      <details><summary>صور الجوال تمشي؟</summary><p>إيه. صوّر الورقة كاملة ومن فوقها، كل صفحة بصورة، والكلام واضح. الصورة المايلة أو المعتمة ممكن تفوت منها أسئلة، فتأكد من العدد.</p></details>
+      <details><summary>تضمن لي أسئلة الاختبار؟</summary><p>لا، هي ترجيح من السنوات السابقة. جربناها على مادة حقيقية فيها 427 سلايد، وكل أسئلة 4 اختبارات سابقة جت من 65 سلايد منها. لكن إذا تغيّر الدكتور أو المنهج تتغير النتيجة، فإن بقي وقت راجع الباقي.</p></details>
+    </div>
   </section>
-
-  <section class="ask">
-    <h2><span>السؤال الخامس:</span> صح أم خطأ؟</h2>
-    <ul class="truth">
-      <li><h3>ملفاتك تُرفع على الإنترنت.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>القراءة كلها داخل متصفحك. ما فيه خادم يستقبل ملفاتك، ولا حساب، ولا تتبّع.</p></li>
-      <li><h3>تضمن لك أسئلة الاختبار.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>هي ترجيح من أسئلة السنوات السابقة. إذا تغيّر الدكتور أو المنهج تغيّرت النتيجة، فإن بقي وقت راجع الباقي.</p></li>
-      <li><h3>تتحمل ملف حجمه 200 ميجابايت.</h3><div role="img" aria-label="صح"><i class="on">صح</i><i>خطأ</i></div><p>جربناها على كمبيوتر بملف 204 ميجابايت فيه 427 سلايد، وقرأته في أقل من دقيقة. الجوال أبطأ.</p></li>
-      <li><h3>صور الجوال بنفس دقة النص المكتوب.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>تقرأ الصور، لكن تفوتها أسئلة. الأدق تنسخ النص من الصورة في الآيفون، أو تطلب من أي ذكاء اصطناعي يكتبها لك وتلصقها، والطلب جاهز داخل الأداة.</p></li>
-      <li><h3>تحتاج اشتراك.</h3><div role="img" aria-label="خطأ"><i>صح</i><i class="on">خطأ</i></div><p>مجانية ومفتوحة المصدر، وما تستهلك من اشتراك أي ذكاء اصطناعي.</p></li>
-    </ul>
-  </section>
-
-  <footer class="end">
-    <h2>انتهت الأسئلة. وفقك الله.</h2>
-    <a class="oval full" href="app.html">ابدأ بمادتك</a>
-    <p class="made">صنع بواسطة <a href="https://x.com/mansouer_" rel="me noopener">منصور <bdi dir="ltr">@mansouer_</bdi></a></p>
-    <p class="rights">© 2026 منصور. مفتوح المصدر على <a href="https://github.com/Qassim-Eng-Guide/yeji" rel="noopener">GitHub</a> برخصة MIT.</p>
-  </footer>
 </main>
+
+<footer class="foot">
+  <p>صنع بواسطة منصور <a href="https://x.com/mansouer_" rel="me noopener" dir="ltr">@mansouer_</a></p>
+  <p>© 2026 منصور. مفتوح المصدر على <a href="https://github.com/Qassim-Eng-Guide/yeji" rel="noopener">GitHub</a>.</p>
+</footer>
 <script type="module" src="js/landing.js"></script>
 </body>
 </html>

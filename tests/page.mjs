@@ -5,51 +5,69 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as playwright from "playwright";
 import { server } from "../tools/serve.mjs";
 import { makePdf } from "./make-pdf.mjs";
 
-const engine = process.argv[2] || "chromium", folder = mkdtempSync(join(tmpdir(), "yeji-"));
+const engine = process.argv[2] || "chromium", folder = mkdtempSync(join(tmpdir(), "yeji-")), example = (name) => fileURLToPath(new URL(`../example/${name}`, import.meta.url));
 await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
 const home = `http://127.0.0.1:${server.address().port}/`;
 const browser = await playwright[engine].launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ["--no-sandbox"] } : {});
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, locale: "ar", acceptDownloads: true }), page = await context.newPage(), errors = [], away = [];
 page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 context.on("request", (r) => { if ((!r.url().startsWith(home) && !/^(?:blob|data):/.test(r.url())) || r.method() !== "GET") away.push(`${r.method()} ${r.url()}`); });
-const said = (id) => page.textContent(`#${id}`), wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), step = (text) => console.log(`${engine}: ${text}`);
+const said = (id) => page.textContent(`#${id}`), step = (text) => console.log(`${engine}: ${text}`), shown = (id, time = 60_000) => page.waitForSelector(`#${id}:not([hidden])`, { timeout: time });
+const narrow = async () => assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "no sideways scrolling");
+/** A piece of paper that is really drawn: it holds dark letters. */
+const inked = (where) => page.waitForFunction((where) => { const c = document.querySelector(`${where} canvas`); if (!c?.width) return false; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 110) n++; return n > 60; }, where, { timeout: 30_000 });
 
 try {
-  // the first page
-  await page.goto(home); await page.click("#choices button:nth-child(1)"); assert.match(await said("answer"), /65 سلايد/); assert.equal(await page.locator("#choices .on").textContent(), "د65");
-  await page.evaluate(() => { const t = document.querySelector("#time"); t.value = 100; t.dispatchEvent(new Event("input")); }); assert.match(await said("time-say"), /أول 100 سلايد/); assert.ok((await wide()) <= 0, "no sideways scrolling"); step("the first page answers");
+  // the first page: a question under its slide, which can be answered
+  await page.goto(home); await narrow(); await inked("#try"); await page.locator("#try .choice").nth(1).click(); assert.match(await said("try-say"), /صح/); assert.equal(await page.locator("#try .right").count(), 1);
+  assert.equal(await page.locator("#how li").count(), 3); await page.locator("#asked summary").first().click(); assert.ok(await page.locator("#asked p").first().isVisible()); step("the first page answers");
 
-  // the sample, and its study file
-  await page.goto(`${home}app.html#example`); await page.waitForSelector("#step-result:not([hidden])"); assert.match(await said("result-say"), /14 سؤال من نموذجين، وكلها جت من 12 سلايد من أصل 28/); assert.ok((await wide()) <= 0, "no sideways scrolling");
-  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.click("#save")]), file = join(folder, "study.pdf"); await download.saveAs(file);
-  const bytes = readFileSync(file).toString("latin1"); assert.ok(bytes.startsWith("%PDF-1.7") && bytes.trimEnd().endsWith("%%EOF")); assert.ok(+/\/Count (\d+)/.exec(bytes)[1] >= 5); step(`study file of ${Math.round(bytes.length / 1000)} kB`);
-  await page.check("#hide"); await page.locator("#study-list .q li").first().click(); assert.equal(await page.locator("#study-list .q.seen").count(), 1);
+  // the sample: questions cut out of their exams, under their slides
+  await page.click(".hero .alt"); await shown("outcome"); assert.match(await said("result-say"), /14 سؤال من اختبارين، كلها جت من 12 سلايد بس\. المادة كلها 28 سلايد/); await narrow();
+  assert.equal(await page.locator("#study-list > li").count(), 12); assert.equal(await page.locator("#study-list .pasted .clip canvas").count(), 13); await inked("#study-list .pasted"); // (one question came in both)
+  await page.locator("#study-list .tick").first().click(); assert.match(await said("done-say"), /ذاكرت 1 من 12/); await page.locator("#study-list .dots").first().click(); await page.waitForSelector("#viewer[open] img"); assert.ok(await page.locator("#viewer img").evaluate((i) => i.decode().then(() => i.naturalWidth > 700))); await page.locator("#viewer .go").click(); step("the sample shows its questions");
+  // testing oneself: every question once, corrected at once
+  await page.click("#tab-quiz"); assert.equal(await page.locator("#quiz .pick").count(), 3); await page.locator("#quiz .pick").nth(1).click(); let good = 0;
+  for (let i = 0; i < 7; i++) {
+    await page.waitForFunction((i) => document.querySelector("#quiz .run p")?.textContent.startsWith(`سؤال ${i + 1} `), i); assert.equal(await page.locator("#quiz .choice").count(), 4); if (!i) { await inked("#quiz .asks > .clip"); await inked("#quiz .choice"); assert.ok(!(await page.locator(".bar").isVisible())); }
+    await page.locator("#quiz .choice").nth(i % 4).click(); assert.equal(await page.locator("#quiz .right").count(), 1); if (/صح/.test(await page.textContent("#quiz .verdict"))) good++; assert.ok(await page.locator("#quiz .source .slide").isVisible()); await page.locator("#quiz .after .go").click();
+  }
+  assert.equal(await page.textContent("#quiz .big"), `${good} من 7`); assert.equal(await page.locator("#quiz .sheet-row li").count(), 7); assert.ok(good < 7); await page.locator("#quiz .go").click(); assert.match(await page.textContent("#quiz .run p"), new RegExp(`سؤال 1 من ${7 - good}`)); await page.locator("#quiz .run .link").click(); await page.waitForSelector("#quiz .pick"); assert.match(await page.textContent("#quiz .pick"), /غلطت/); step(`a test of 7 questions, ${good} right`);
+  // the study file
+  await page.click("#tab-study"); await page.click("#save"); const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator("#pdf-choices .pick").nth(1).click()]), file = join(folder, "study.pdf"); await download.saveAs(file);
+  const bytes = readFileSync(file).toString("latin1"); assert.ok(bytes.startsWith("%PDF-1.7") && bytes.trimEnd().endsWith("%%EOF")); assert.ok(+/\/Count (\d+)/.exec(bytes)[1] >= 5); await page.click("#pdf-close"); step(`study file of ${Math.round(bytes.length / 1000)} kB`);
 
-  // a file of 60 MB, read piece by piece
+  // exams as they come: a photo with the answers highlighted, and a print
+  await page.goto(`${home}app.html#new`); await page.waitForSelector("#view-slides:not([hidden])"); await page.evaluate(() => document.body.append(Object.assign(document.createElement("input"), { type: "file", id: "try" })));
+  const read = async (name) => { await page.setInputFiles("#try", example(name)); return page.evaluate(async () => { const { readPaper } = await import("./js/files.js"), { optionsIn } = await import("./js/clip.js"), r = await readPaper(document.querySelector("#try").files[0], {}); return r.questions.map((q) => [q.right, q.cut === undefined ? 0 : optionsIn(r.cuts[q.cut]), !!r.cuts[q.cut]?.bare]); }); };
+  const began = Date.now(), photo = await read("exam-photo.jpg"), print = await read("exam.pdf"); assert.deepEqual(photo.map((q) => q[0]), [1, 1, 0, 2, 1, 1, 3]); assert.ok(photo.every((q) => q[1] === 4 && q[2]), "every option of the photo, and a picture without the answers"); assert.deepEqual(print.map((q) => q[1]), [4, 4, 4, 4, 4, 4, 4]); await page.evaluate(() => document.querySelector("#try").remove()); step(`an exam from a photo and one from a print in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+
+  // step by step: slides of 60 MB read piece by piece, then exams, then the result
   const topics = ["Conduction", "Convection", "Radiation", "Entropy", "Enthalpy", "Viscosity", "Buoyancy", "Turbulence", "Diffusion", "Cavitation"], lesson = (t, k) => [`${t} ${k}`, `${t} number ${k} is the property called item ${t.toLowerCase()}${k}`, `It is measured with the ${t.toLowerCase()} meter of type ${k * 7}`];
   const pages = [["Chapter 1", "Heat"], ...Array.from({ length: 118 }, (_, k) => lesson(topics[k % 10], k + 1)), ["Summary", "All of the above"]], big = join(folder, "big.pdf"); writeFileSync(big, makePdf(pages, 500_000));
-  const paper = (ids) => ids.map((k, i) => `${i + 1}. The meter of type ${k * 7} measures:\nA) nothing\n✓ B) ${topics[(k - 1) % 10].toLowerCase()} number ${k}\nC) time\nD) colour`).join("\n\n"); writeFileSync(join(folder, "first.txt"), paper([3, 14, 27, 58, 91, 116])); writeFileSync(join(folder, "second.txt"), paper([5, 14, 33, 58, 77]));
-  const began = Date.now(); await page.setInputFiles("#slides", big); await page.waitForFunction(() => /120 سلايد/.test(document.querySelector("#deck-list p")?.textContent), null, { timeout: 180_000 }); step(`60 MB in ${((Date.now() - began) / 1000).toFixed(1)} s`);
-  await page.setInputFiles("#papers", [join(folder, "first.txt"), join(folder, "second.txt")]); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); await page.waitForFunction(() => /11 سؤال/.test(document.querySelector("#result-say").textContent)); assert.match(await said("result-say"), /9 سلايدات من أصل 120/);
-  await page.locator("#study-list .pic").first().scrollIntoViewIfNeeded(); await page.waitForSelector("#study-list .pic img", { timeout: 60_000 }); assert.ok(await page.locator("#study-list .pic img").first().evaluate((i) => i.decode().then(() => i.naturalWidth > 900))); step("slides are drawn");
+  const ask = (k, i) => [`${i + 1}. The meter of type ${k * 7} measures:`, "A) nothing", `B) ${topics[(k - 1) % 10].toLowerCase()} number ${k}`, "C) time", "D) colour"]; writeFileSync(join(folder, "first.pdf"), makePdf([[3, 14], [27, 58], [91, 116]].map((ids, p) => ["Exam", ...ids.flatMap((k, i) => ask(k, 2 * p + i))]))); writeFileSync(join(folder, "second.txt"), [5, 14, 33, 58, 77].map((k, i) => ask(k, i).join("\n").replace("B)", "✓ B)")).join("\n\n"));
+  assert.ok(!(await page.locator("#to-papers").isVisible())); const from = Date.now(); await page.setInputFiles("#slides", big); await page.click("#to-papers"); await page.setInputFiles("#papers", [join(folder, "first.pdf"), join(folder, "second.txt")]); await page.click("#to-result"); await shown("outcome", 180_000); step(`60 MB and two exams in ${((Date.now() - from) / 1000).toFixed(1)} s`);
+  assert.match(await said("result-say"), /11 سؤال من اختبارين، كلها جت من 9 سلايدات بس\. المادة كلها 120 سلايد/); await page.waitForSelector("#study-list .slide img", { timeout: 60_000 }); assert.ok(await page.locator("#study-list .slide img").first().evaluate((i) => i.decode().then(() => i.naturalWidth > 900))); await inked("#study-list .pasted"); step("slides are drawn, with pieces of the exam under them");
+  await page.waitForFunction(() => location.hash.length > 5); await page.goBack(); await page.waitForSelector("#view-papers:not([hidden])"); await page.waitForTimeout(300); assert.equal(await page.locator("#paper-list li").count(), 2); assert.match(await page.locator("#paper-list p").last().textContent(), /5 أسئلة بأجوبتها/); await page.goForward(); await shown("outcome");
 
-  // courses are kept, apart from one another; the sample left with the first file
-  assert.equal(await page.locator("#deck-list li").count(), 1); await page.locator("#course").fill("Heat"); await page.waitForFunction(() => location.hash.length > 5); await page.waitForTimeout(900);
-  await page.reload(); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.inputValue("#course"), "Heat"); assert.match(await said("result-say"), /11 سؤال/); 
+  // courses are kept, apart from one another
+  await page.locator("#course").fill("Heat"); await page.waitForFunction(() => location.hash.length > 5); await page.waitForTimeout(900);
+  await page.reload(); await shown("outcome"); assert.equal(await page.inputValue("#course"), "Heat"); assert.match(await said("result-say"), /11 سؤال/); await inked("#study-list .pasted"); step("comes back after a reload");
   if (/اختره مرة ثانية/.test(await page.textContent("#deck-list p"))) { // Safari keeps no files in a private window, and tests run in one: the slides come back as text until the file is chosen again
     await page.waitForSelector("#study-list .words"); await page.setInputFiles("#slides", big); await page.waitForFunction(() => !/اختره/.test(document.querySelector("#deck-list p").textContent)); assert.equal(await page.locator("#deck-list li").count(), 1); step("the file itself was not kept, and was chosen again");
   }
-  await page.waitForFunction(() => document.querySelector("#study-list .pic")); await page.locator("#study-list .pic").first().scrollIntoViewIfNeeded(); await page.waitForSelector("#study-list .pic img", { timeout: 60_000 }); step("comes back after a reload");
-  await page.click("#shelf >> text=مادة جديدة"); await page.waitForFunction(() => !document.querySelector("#deck-list li") && document.querySelector("#shelf button")?.textContent === "Heat"); await page.click("#paste"); await page.locator("#paper-list textarea").fill("1- سؤال أول هنا:\nأ) نعم\nب) لا"); await page.waitForTimeout(1300);
-  await page.click("#shelf >> text=Heat"); await page.waitForSelector("#step-result:not([hidden])", { timeout: 60_000 }); assert.equal(await page.locator("#shelf button").count(), 2); step("courses are kept apart");
-  await page.click("#wipe"); await page.waitForFunction(() => document.querySelectorAll("#paper-list li").length === 1 && !document.querySelector("#deck-list li")); step("one course is wiped, the other stays");
+  await page.waitForSelector("#study-list .slide img", { timeout: 60_000 }); await page.click("#open-shelf"); await page.click("#new-course"); await page.waitForFunction(() => location.hash === "#new" && !document.querySelector("#deck-list li") && !document.querySelector("#open-shelf").hidden);
+  await page.setInputFiles("#slides", example("exam.pdf")); await page.click("#to-papers"); await page.click("#paste"); await page.locator("#asked textarea").fill("1- سؤال أول هنا:\nأ) نعم\nب) لا\n\n2- سؤال ثاني هنا ( صح )"); await page.locator("#asked .go").click(); await page.waitForFunction(() => /سؤالين/.test(document.querySelector("#paper-list p")?.textContent)); await page.waitForTimeout(900);
+  await page.click("#open-shelf"); assert.equal(await page.locator("#shelf-list li").count(), 2); await page.locator("#shelf-list .pick", { hasText: "Heat" }).click(); await shown("outcome"); assert.equal(await page.inputValue("#course"), "Heat"); step("courses are kept apart");
+  await page.click("#open-shelf"); const row = page.locator("#shelf-list li", { hasText: "Heat" }).locator(".link"); await row.click(); assert.match(await row.textContent(), /متأكد/); await row.click(); await page.waitForFunction(() => document.querySelectorAll("#paper-list li").length === 1); await page.click("#open-shelf"); assert.equal(await page.locator("#shelf-list li").count(), 1); await page.locator("#shelf [data-close]").click(); step("one course is wiped, the other stays");
 
   // files that cannot be read
-  writeFileSync(join(folder, "broken.pdf"), "%PDF-1.7\nnothing here"); for (const name of ["one", "two"]) writeFileSync(join(folder, `${name}.pdf`), makePdf([[`Part ${name}`, `The lesson of part ${name}`]])); await page.setInputFiles("#slides", join(folder, "broken.pdf")); await page.waitForSelector("#deck-list .bad", { timeout: 60_000 }); assert.match(await page.textContent("#deck-list .bad"), /تالف/); step("a broken file is told");
-  await page.setInputFiles("#slides", [join(folder, "one.pdf"), join(folder, "two.pdf")]); await page.waitForFunction(() => document.querySelectorAll("#deck-list li").length === 3 && !document.querySelector("#deck-list progress")); await page.locator("#deck-list li", { hasText: "one.pdf" }).locator("text=شيله").click(); assert.deepEqual(await page.locator("#deck-list b").allTextContents(), ["broken.pdf", "two.pdf"]); step("one file is taken away, the others stay");
+  await page.click("[data-view=slides]"); writeFileSync(join(folder, "broken.pdf"), "%PDF-1.7\nnothing here"); await page.setInputFiles("#slides", join(folder, "broken.pdf")); await page.waitForSelector("#deck-list .bad", { timeout: 60_000 }); assert.match(await page.textContent("#deck-list .bad"), /تالف/); step("a broken file is told");
+  await page.locator("#deck-list li", { hasText: "broken" }).locator("text=شيله").click(); assert.equal(await page.locator("#deck-list li").count(), 1); await page.click("#open-help"); assert.equal(await page.locator("#help li").count(), 3); await page.locator("#help .go").click(); await narrow();
   assert.deepEqual(errors, []); assert.deepEqual(away, []); step(`${browser.version()} ok, nothing left the device`);
 } finally { await browser.close(); server.close(); }

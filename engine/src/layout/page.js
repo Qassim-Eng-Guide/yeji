@@ -4,6 +4,7 @@ import { clusters, rows, readLine, bracketsAreShapes } from "../pdf/lines.js";
 import { isRtl, isLtr, fixBrackets, fixPercent, latinDigits, LIST_ITEM, OPTION } from "../text/arabic.js";
 import { pageRules, findGrids } from "./grid.js";
 import { inside, area, median, overlap, union } from "./geometry.js";
+import { ownerOf, gridOf } from "./columns.js";
 
 const SPLIT = 1.0; // a gap this wide, in letter heights, may separate columns
 
@@ -37,7 +38,7 @@ const ALPHABETS = ["abcdefgh", "أبجده", "أبتثج"];
  * for itself. The letters must follow one another with words in between; with full stops they
  * must run from the first letter to the third, because names have initials too.
  */
-function choicesIn({ items }) {
+function choicesIn({ items }, exam) {
   if (items.length < 8 || items.length > 400 || items[0].word) return null;
   const gap = (i, j) => (items[i] && items[j] ? (items[j].x0 - items[i].x1) / (Math.min(items[i].size, items[j].size) || 1) : Infinity);
   for (const rtl of [true, false]) {
@@ -46,7 +47,7 @@ function choicesIn({ items }) {
       const stop = items[i + inner];
       if (!/^[أ-يA-Ha-h]$/.test(c.s) || !stop || !/^[().\-–]$/.test(stop.s)) return;
       const between = (a, b) => gap(Math.min(a, b), Math.max(a, b));
-      if (between(i, i + inner) < 0.3 && between(i - inner, i) > 0.2 && between(i + inner, i + 2 * inner) > 0.08) found.push({ i, letter: c.s.toLowerCase(), firm: /[()]/.test(stop.s) });
+      if (between(i, i + inner) < 0.3 && between(i - inner, i) > 0.2 && between(i + inner, i + 2 * inner) > 0.08) found.push({ i, letter: c.s.toLowerCase(), firm: /[()]/.test(stop.s), apart: between(i - inner, i) > 0.6 });
     });
     if (rtl) found.reverse();
     const starts = new Set();
@@ -54,7 +55,7 @@ function choicesIn({ items }) {
       const first = alphabet.indexOf(found[k].letter), { firm } = found[k];
       let n = 1;
       while (first >= 0 && found[k + n]?.firm === firm && alphabet[first + n] === found[k + n].letter && Math.abs(found[k + n].i - found[k + n - 1].i) > 3) n++;
-      if (firm ? n > 1 : n > 2 && !first) for (let j = 0; j < n; j++) starts.add(found[k + j].i);
+      if (firm || (exam && found.slice(k, k + n).every((f) => f.apart)) ? n > 1 : n > 2 && !first) for (let j = 0; j < n; j++) starts.add(found[k + j].i);
     }
     if (starts.size > 1) return { rtl, starts };
   }
@@ -62,8 +63,8 @@ function choicesIn({ items }) {
 }
 
 /** Pieces of a row that no gap, drawn line, panel edge or answer choice cuts. */
-function segments(row, walls) {
-  const out = [], choices = choicesIn(row);
+function segments(row, walls, exam) {
+  const out = [], choices = choicesIn(row, exam);
   let run = [], right = null;
   if (choices) row.choices = choices.rtl ? "rtl" : "ltr";
   const flush = () => {
@@ -200,6 +201,7 @@ function paragraphs(lines, ctx) {
     b.bold = b.lines.every((l) => l.bold);
     Object.assign(b, union(b.lines));
     b.count = b.lines.length;
+    b.parts = b.lines.map((l) => ({ text: l.text, x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, ...(ctx.ocr && { words: l.items.map((c) => [c.s, c.x0, c.x1]) }) }));
     b.middle = b.lines.every((l) => Math.abs((l.x0 + l.x1) / 2 - (ctx.frame.x0 + ctx.frame.x1) / 2) < 0.03 * (ctx.frame.x1 - ctx.frame.x0));
     delete b.lines;
   }
@@ -271,10 +273,10 @@ function drawnTables(grids, items, spaces, ctx) {
       const spans = text.length <= 60 && cell.r1 - cell.r0 < 8;
       for (let r = cell.r0; r <= (spans ? cell.r1 : cell.r0); r++) grid[r][rtl ? cell.c1 : cell.c0] = text;
     }
-    const kept = trimGrid(rtl ? grid.map((r) => r.reverse()) : grid);
+    const kept = trimGrid(rtl ? grid.map((r) => r.reverse()) : grid), parts = grid.flatMap((r, i) => (r.some(Boolean) ? [{ x0: g.x0, x1: g.x1, y0: g.ys[i], y1: g.ys[i + 1] }] : []));
     if (!kept.length) continue;
     mine.forEach((c) => taken.add(c));
-    tables.push({ kind: "table", rows: kept, rtl, size: median(mine.map((c) => c.size)), x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 });
+    tables.push({ kind: "table", rows: kept, parts, rtl, size: median(mine.map((c) => c.size)), x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1 });
   }
   return { tables, frames, taken };
 }
@@ -497,6 +499,12 @@ function divide({ nodes, gutters }, ctx, depth) {
   }
   if (cols.length < 2) return null;
   const options = texts.filter((n) => OPTION.test(firstText(n.items))).length;
+  // The lines of an exam run across the page, however far apart its options stand; only questions stand side by side.
+  if (ctx.exam && onlyText) {
+    const count = (sign) => cols.filter((c) => c.some((n) => sign.test(latinDigits(firstText(n.items))))).length;
+    if (count(/^[-–—(]?\s*\d{1,3}\s?[-–—.):/]/) > 1) return depth > 12 ? null : (rtl ? cols.reverse() : cols).flatMap((c) => flow(c, ctx, depth + 1));
+    if (texts.some((n) => n.starts) || count(CHOICE)) return null;
+  }
   if (onlyText && options > 1 && options >= 0.3 * texts.length) return choices(texts, cols, rtl, { ...ctx, rtl });
   if (onlyText) {
     const lines = toRows(texts);
@@ -542,7 +550,7 @@ function card(blocks) {
   if (!small || Math.max(...sizes) < 1.3 * Math.min(...sizes) || !/^[\d٠-٩$€+\-–(]/.test(blocks[0].text)) return blocks;
   const [first, ...rest] = blocks.map((b) => b.text);
   const wrapped = rest.reduce((list, t) => { if (list.length && /\([^)]*$/.test(list[list.length - 1])) list[list.length - 1] += ` ${t}`; else list.push(t); return list; }, []);
-  return [{ ...blocks[0], text: clean(`${first} ${wrapped.join(" — ")}`), size: Math.min(...sizes), bold: false, count: 1, ...union(blocks) }];
+  return [{ ...blocks[0], parts: blocks.flatMap((b) => b.parts || []), text: clean(`${first} ${wrapped.join(" — ")}`), size: Math.min(...sizes), bold: false, count: 1, ...union(blocks) }];
 }
 
 /** Answer choices set side by side: one line each, in the order of their letters. */
@@ -566,6 +574,42 @@ function choices(texts, cols, rtl, ctx) {
     const stale = starts.length && [...cells.values()].some((c) => !OPTION.test(firstText(c[0].items)));
     if (taken || stale || (alone && cells.size) || row[0].y - last > 2.6 * row[0].size) flush();
     for (const n of row) { const k = place.get(n); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(n); }
+  }
+  flush();
+  return out;
+}
+
+const CHOICE = /^[✓✔√☑]?\s?\(?(?:[أإابجدهو]|[A-Fa-f])\s?[-–—.)ـ]/;
+
+/**
+ * Lines of an exam. Its options stand under one another, beside one another, or in a grid; each becomes a block of its
+ * own with all that is wrapped under it, in the order of their letters.
+ */
+function questions(segs, ctx) {
+  const out = [], { rtl } = ctx, end = ctx.ends[rtl ? 0 : 1], first = /^[أإاAa]$/, number = /^[-–—(]?\s*\d{1,3}\s?[-–—.):/]/, start = (n) => (rtl ? -n.x1 : n.x0), stop = (n) => (rtl ? -n.x0 : n.x1);
+  const letter = (n) => CHOICE.exec(firstText(n.items))?.[0].replace(/[^أإابجدهوA-Fa-f]/g, ""), list = toRows(segs).map((row) => row.sort((a, b) => start(a) - start(b)));
+  const fixed = gridOf(list.map((row) => row.filter(letter)[1]).filter(Boolean).map((n) => ({ at: start(n), size: n.size })), list.some((row, i) => i && !letter(row[0]) && row.some(letter) && !number.test(latinDigits(firstText(row[0].items))) && list[i - 1].some(letter) && row[0].y - list[i - 1][0].y < 1.9 * row[0].size));
+  let plain = [], cells = [], above = null; // `cells`: the options since the last question
+  const flush = () => {
+    if (plain.length) out.push(...paragraphs(toLines(plain), ctx)); plain = [];
+    const place = (c) => { const k = "أبجدهو".indexOf(c.letter.replace(/[إا]/, "أ")); return k < 0 ? "abcdef".indexOf(c.letter.toLowerCase()) : k; }, order = cells.map(place), whole = new Set(order).size === order.length && Math.max(...order) === order.length - 1;
+    for (const c of whole ? [...cells].sort((a, b) => place(a) - place(b)) : cells) { const parts = paragraphs(toLines(c.segs).sort((a, b) => a.y - b.y), ctx); if (parts.length) out.push({ ...parts[0], ...union(parts), text: parts.map((p) => p.text).join(" ").replace(/^([✓✔√☑]?\s?[أإابجدهوA-Fa-f])\s?\((?=\s)/u, "$1)"), parts: parts.flatMap((p) => p.parts), count: parts.length, item: true }); }
+    cells = [];
+  };
+  for (const row of list) {
+    const { y, size } = row[0], near = above && y - above.y < 1.9 * size, open = near ? above.cells : [], mine = [], marks = row.map(letter); let now = null; // `open`: only what stands in the line above can go on in this one
+    const pieces = marks.some(Boolean) ? 1 : row.filter((n, i) => !i || start(n) - stop(row[i - 1]) > 1.6 * size).length; let grid = fixed > 0 || (near && above.grid) || pieces > 1; // (several pieces that go on: every option has its own column)
+    row.forEach((n, i) => {
+      if (marks[i]) { if (first.test(marks[i]) && cells.some((c) => first.test(c.letter))) flush(); if (plain.length) flush(); now = { letter: marks[i], segs: [n] }; cells.push(now); mine.push(now); return; }
+      if (now && (start(n) - stop(now.segs.at(-1)) < 2.2 * size || !open.length)) { now.segs.push(n); return; }
+      if (open.length && !number.test(latinDigits(firstText(n.items)))) {
+        const from = open.map((c) => union(c.segs.filter((s) => Math.abs(s.y - above.y) < 0.35 * size))), words = rtl ? [...n.items].reverse() : n.items; let wide = 0;
+        for (let k = 0; k < words.length; k++) { if (k && (rtl ? words[k - 1].x0 - words[k].x1 : words[k].x0 - words[k - 1].x1) > 0.18 * size) break; wide = rtl ? n.x1 - words[k].x0 : words[k].x1 - n.x0; }
+        const c = open[ownerOf({ x0: n.x0, x1: n.x1, first: wide }, from, { rtl, size, end, grid: grid ? 1 : marks.some(Boolean) || fixed < 0 ? -1 : 0 })]; if (c !== open.at(-1)) grid = true; c.segs.push(n); if (!mine.includes(c)) mine.push(c); return;
+      }
+      if (cells.length) flush(); plain.push(n);
+    });
+    above = { y, cells: mine, grid };
   }
   flush();
   return out;
@@ -603,14 +647,14 @@ function openTable(lines, cols, ctx) {
     const cells = r.map((c) => (c.length ? paragraphs(toLines(c), { ...ctx, rtl }).map((p) => p.text).join(" ") : ""));
     return rtl ? cells.reverse() : cells;
   });
-  return { kind: cols.length === 2 ? "pairs" : "table", rows: trimGrid(text), rtl, open: true, size: median(lines.flat().map((n) => n.size)), ...union(lines.flat()) };
+  return { kind: cols.length === 2 ? "pairs" : "table", rows: trimGrid(text), parts: grid.flatMap((r, i) => (text[i].some(Boolean) ? [union(r.flat())] : [])), rtl, open: true, size: median(lines.flat().map((n) => n.size)), ...union(lines.flat()) };
 }
 
 /** A single column: text lines become paragraphs, everything else keeps its place. */
 function column(nodes, ctx, depth) {
   const out = [];
   let segs = [];
-  const flush = () => { if (segs.length) out.push(...paragraphs(toLines(segs), ctx)); segs = []; };
+  const flush = () => { if (segs.length) out.push(...(ctx.exam ? questions(segs, ctx) : paragraphs(toLines(segs), ctx))); segs = []; };
   for (const n of [...nodes].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)) {
     if (n.kind === "text") segs.push(n);
     else {
@@ -663,7 +707,8 @@ function leading(lines) {
  * @param page glyphs, rules, boxes and images of one page
  * @returns {{blocks: object[], rtl: boolean, frame: object, letters: object}}
  */
-export function layoutPage(page, { rtl: fallback = true, prepare } = {}) {
+/** @param options `exam`: the page is a sheet of questions, whose options may stand far apart on their lines; `{ gutter }` when it is one of two columns */
+export function layoutPage(page, { rtl: fallback = true, prepare, exam = false } = {}) {
   let all = page.clusters || clusters(page);
   if (prepare) all = prepare(all);
   const turns = new Map();
@@ -674,7 +719,7 @@ export function layoutPage(page, { rtl: fallback = true, prepare } = {}) {
   const here = all.filter((c) => c.turn === turn), ink = here.filter((c) => !c.space), spaces = here.filter((c) => c.space);
   const count = letters(ink);
   // OCR measures the height of a line roughly, so sizes are compared with more slack there.
-  const ctx = { rtl: isRtlText(count, fallback), frame: view.frame, rules: pageRules(view), slack: page.ocr ? 0.38 : 0.12, ocr: !!page.ocr };
+  const ctx = { rtl: isRtlText(count, fallback), frame: view.frame, rules: pageRules(view), slack: page.ocr ? 0.38 : 0.12, ocr: !!page.ocr, exam };
   const lines = rows(here);
   ctx.turned = page.ocr ? false : bracketsAreShapes(lines.map((r) => r.items));
 
@@ -682,9 +727,13 @@ export function layoutPage(page, { rtl: fallback = true, prepare } = {}) {
 
   const { tables, frames, taken } = drawnTables(findGrids(ctx.rules), ink, spaces, ctx);
   const walls = ctx.rules.filter((r) => !r.h && r.to - r.from < 0.95 * (view.frame.y1 - view.frame.y0));
-  const segs = joinMarkers(rows(here.filter((c) => !taken.has(c))).flatMap((r) => segments(r, walls)), ctx.rtl);
+  const segs = joinMarkers(rows(here.filter((c) => !taken.has(c))).flatMap((r) => segments(r, walls, exam)), ctx.rtl);
   const images = view.images.filter((i) => area(i) > 0.01 * area(view.frame)).map((i) => ({ kind: "image", ...i }));
   const placed = images.filter((i) => area(i) < 0.7 * area(view.frame) && !segs.some((s) => overlap(s.x0, s.x1, i.x0, i.x1) > 4 && overlap(s.y0, s.y1, i.y0, i.y1) > 4));
+  if (exam) { // where its lines begin and end: margins are alike, and between two columns is the place that parts them
+    const x0 = Math.min(...segs.map((n) => n.x0)), x1 = Math.max(...segs.map((n) => n.x1)), margin = Math.min(x0 - view.frame.x0, view.frame.x1 - x1), gutter = exam.gutter || 0;
+    ctx.ends = !gutter ? [view.frame.x0 + margin, view.frame.x1 - margin] : (x0 + x1) / 2 < gutter ? [view.frame.x0 + margin, Math.max(x1, gutter - 6)] : [Math.min(x0, gutter + 6), view.frame.x1 - margin];
+  }
   const nodes = nest([...segs, ...tables, ...placed], [...view.boxes, ...frames], view.frame);
   // Running titles and footers are not part of the columns above or below them.
   const high = view.frame.y1 - view.frame.y0, top = view.frame.y0 + 0.075 * high, low = view.frame.y1 - 0.075 * high;

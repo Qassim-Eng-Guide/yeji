@@ -6,6 +6,7 @@ import { clusters } from "./lines.js";
 import { repairFonts } from "./fonts.js";
 import { layoutPage } from "../layout/page.js";
 import { most } from "../layout/geometry.js";
+import { gutterOf, byColumns } from "../layout/columns.js";
 import { readPicture } from "../read-picture.js";
 import { judge, blocksText } from "../text/quality.js";
 import { TooBig } from "../office/xml.js";
@@ -42,16 +43,18 @@ function inspect(raw) {
  * @param doc an open pdf.js document
  * @param env { OPS, render(page, scale), reader }
  */
-export async function readPage(doc, number, env, { ocr = "auto", layers = null } = {}) {
+export async function readPage(doc, number, env, { ocr = "auto", layers = null, exam = false } = {}) {
   const page = await doc.getPage(number);
   const raw = await drawing(page, env, layers);
   repairFonts(raw.glyphs);
   const info = inspect(raw);
   const stored = info.seen + info.hidden;
-  let list = clusters(raw), result = layoutPage({ ...raw, clusters: list });
+  let list = clusters(raw), result = layoutPage({ ...raw, clusters: list }, { exam });
+  const letters = exam && list.filter((c) => !c.space && !c.turn), gutter = exam && gutterOf(letters, result.rtl);
+  if (gutter) { const parts = byColumns(list.filter((c) => !c.turn), gutter, result.rtl).map((own) => layoutPage({ ...raw, clusters: own, images: [] }, { rtl: result.rtl, exam: { gutter } })); result = { ...result, blocks: parts.flatMap((p) => p.blocks) }; } // (an exam in two columns)
   let text = blocksText(result.blocks), quality = judge(text);
   if (quality.badArabic) {
-    const other = layoutPage({ ...raw, clusters: reversed(clusters(raw, true)), rules: [], boxes: [], images: [] });
+    const other = layoutPage({ ...raw, clusters: reversed(clusters(raw, true)), rules: [], boxes: [], images: [] }, { exam });
     const better = judge(blocksText(other.blocks));
     if (better.arabic < quality.arabic - 0.5) { result = other; quality = better; text = blocksText(other.blocks); }
   }
@@ -68,7 +71,7 @@ export async function readPage(doc, number, env, { ocr = "auto", layers = null }
     const found = judge(blocksText(read.blocks));
     const usable = found.letters >= 8 && read.confidence >= 45;
     const wins = usable && (empty || ocr === "always" || (quality.bad && (found.arabic || found.latin) < (quality.badArabic ? quality.arabic : quality.latin) - 0.2) || (damaged && !found.bad) || (mostlyPicture && !quality.bad && found.letters > 1.6 * quality.letters) );
-    if (wins) Object.assign(out, { source: "ocr", blocks: read.blocks, rtl: read.rtl, confidence: read.confidence });
+    if (wins) Object.assign(out, { source: "ocr", blocks: read.blocks, rtl: read.rtl, confidence: read.confidence, view: read.view });
     else if (quality.bad || (empty && found.letters > 30)) out.source = "unreadable";
     else if (empty) out.source = text.trim() ? "text" : "picture";
   } else if (need) out.source = quality.bad || empty ? "unreadable" : "text";
