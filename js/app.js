@@ -108,7 +108,7 @@ $("refile").querySelector("button").onclick = () => $("slides").click(); $("peek
 const TABS = ["study", "quiz"], tab = () => history.state?.tab || "study";
 function showTab(name) {
   for (const t of TABS) { const b = $(`tab-${t}`); aria(b, "selected", t === name); b.tabIndex = t === name ? 0 : -1; $(t).hidden = t !== name; }
-  if (name === "quiz" && !playing()) quizStart($("quiz")); alone(name === "quiz" && playing());
+  if (name === "quiz" && state.result && !playing()) quizStart($("quiz")); alone(name === "quiz" && playing());
 }
 for (const t of TABS) { $(`tab-${t}`).onclick = () => { history.replaceState({ ...history.state, tab: t }, ""); showTab(t); }; $(`tab-${t}`).onkeydown = (e) => { if (/^Arrow(?:Left|Right)$/.test(e.key)) { const other = $(`tab-${TABS.find((x) => x !== t)}`); other.click(); other.focus(); } }; }
 
