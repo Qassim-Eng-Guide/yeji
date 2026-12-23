@@ -10,11 +10,11 @@ import { TooBig } from "./office/xml.js";
 const vendor = new URL("../vendor/", import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = `${vendor}pdfjs/pdf.worker.mjs`;
 
-const packs = new Map();
+const packs = new Map(); let tries = 0; // (a browser remembers an address that failed once: another try needs another address)
 /** A data file of this site. Small binary files are packed together in one script, `pack.js`. */
 async function load(folder, name) {
   if (!folder.endsWith("wasm")) {
-    if (!packs.has(folder)) packs.set(folder, import(new URL(`../${folder}/pack.js`, import.meta.url).href).catch((e) => { packs.delete(folder); throw e; }));
+    if (!packs.has(folder)) packs.set(folder, import(new URL(`../${folder}/pack.js${tries ? `?${tries}` : ""}`, import.meta.url).href).catch((e) => { packs.delete(folder); tries++; throw e; }));
     const text = (await packs.get(folder)).default[name];
     if (text) return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
   }

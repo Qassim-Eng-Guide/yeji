@@ -3,6 +3,7 @@
 import { readFile, FileError } from "../engine/src/index.js";
 import { readPdf } from "../engine/src/pdf/index.js";
 import { blockText } from "../engine/src/document.js";
+import { TooBig } from "../engine/src/office/xml.js";
 import { questionsOf } from "./questions.js";
 import { questionsIn } from "./photo.js";
 import { cut } from "./cut.js";
@@ -13,14 +14,20 @@ export const warm = () => load().catch(() => {});
 
 const isPdf = async (file) => String.fromCharCode(...new Uint8Array(await file.slice(0, 1024).arrayBuffer())).includes("%PDF-");
 const bare = (page) => !page.blocks.some((b) => b.kind !== "image" && (b.text || b.rows));
+const SAID = {
+  offline: "ما اكتمل تحميل قارئ الملفات. تأكد من اتصالك بالإنترنت ثم حدّث الصفحة", lost: "الملف تغيّر أو انتقل من مكانه. اختره مرة ثانية", password: "الملف محمي بكلمة مرور", huge: "الملف أكبر أو أعقد من إن المتصفح يقراه. قسّمه، أو جرب من كمبيوتر",
+  damaged: "الملف تالف أو ناقص. نزّله مرة ثانية وجرب", empty: "الملف فاضي", unknown: "هذا النوع من الملفات ما ينقرأ هنا. حوّله PDF وجرب", picture: "المتصفح ما قدر يفتح الصورة. صوّرها من جديد، أو احفظها JPG",
+};
+/** What went wrong, in the reader's words. `code` tells the page what to offer. */
 const plainError = (error) => {
-  const why = String(error?.message || error);
-  if (error instanceof FileError) return error;
-  if (/NotReadable|NotFound/.test(error?.name)) return new FileError("lost", "الملف تغيّر أو انتقل من مكانه. اختره مرة ثانية");
-  if (/password/i.test(why) || error?.name === "PasswordException") return new FileError("password", "الملف محمي بكلمة مرور");
-  if (/fake worker|imported module|importing a module|failed to fetch|networkerror|load failed/i.test(why)) return new FileError("offline", "ما اكتمل تحميل قارئ الملفات. تأكد من الاتصال ثم حدّث الصفحة");
-  if (/invalid pdf|invalidpdf|missing pdf|bad (?:end|xref)|xref/i.test(why)) return new FileError("damaged", "الملف تالف أو ناقص. نزّله مرة ثانية وجرب");
-  return new FileError("damaged", `ما قدرت أقرأ الملف (${why.slice(0, 80)})`);
+  const why = String(error?.message || error), is = (code) => new FileError(code, SAID[code]);
+  if (/fake worker|imported module|importing a module|failed to fetch|networkerror|load failed/i.test(why)) return is("offline");
+  if (error instanceof FileError) return is(/الصور/.test(why) ? "picture" : error.code);
+  if (/NotReadable|NotFound/.test(error?.name)) return is("lost");
+  if (/password/i.test(why) || error?.name === "PasswordException") return is("password");
+  if (error instanceof TooBig || error instanceof RangeError) return is("huge");
+  if (/invalid pdf|invalidpdf|missing pdf|bad (?:end|xref)|xref/i.test(why)) return is("damaged");
+  return new FileError("odd", `ما قدرت أقرأ الملف (${why.slice(0, 80)})`);
 };
 
 /**

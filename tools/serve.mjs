@@ -1,11 +1,12 @@
 // A small server for trying the site on this computer: node tools/serve.mjs, then open the address it prints.
+// SITE=folder serves what tools/site.mjs put together instead.
 
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url)), port = Number(process.env.PORT || 8080);
+const root = process.env.SITE ? resolve(process.env.SITE) : fileURLToPath(new URL("..", import.meta.url)), port = Number(process.env.PORT || 8080);
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 export const server = createServer(async (ask, answer) => {
   let path; try { path = normalize(decodeURIComponent(new URL(ask.url, "http://x").pathname)); } catch { path = "/"; }

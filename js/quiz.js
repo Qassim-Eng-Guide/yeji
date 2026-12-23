@@ -22,12 +22,13 @@ export function quizStart(box) {
 }
 /** Whether a round is going on, which a new result must not throw away. While it goes on nothing else is on the screen. */
 export const playing = () => !!round;
+export const quizEnd = () => { round = null; alone(); };
 export const alone = (on = playing()) => document.body.classList.toggle("alone", on);
 
 function play(list) { round = { list: shuffle([...list]), at: 0, marks: [] }; alone(); ask(); }
 
 function ask() {
-  const { list, at } = round, q = list[at], { slide } = q; let answered = false;
+  const { list, at } = round, q = list[at], place = () => state.base.slides[state.result.asks.find((a) => a.name === q.name)?.slide]; let answered = false; // (its slide may have been changed, or taken away, meanwhile)
   const truth = TRUTH.test(q.answer || ""), typed = !q.cut || !!q.shown; // (a tick on the paper cannot be hidden: its question is asked in words)
   const parts = typed ? 0 : optionsIn(q.cut), usual = q.options.length || 0;
   const head = el("div", { className: "run" }, el("p", {}, `سؤال ${at + 1} من ${list.length}`), el("progress", { max: list.length, value: at, ariaLabel: "تقدمك" }), el("button", { className: "link", onclick: finish }, "أنهِ"));
@@ -38,7 +39,7 @@ function ask() {
   const close = (good, words) => {
     answered = true; if (good !== null) mark(q, good); verdict.textContent = words; verdict.className = `verdict ${good === null ? "" : good ? "good" : "bad"}`;
     const next = el("button", { className: "go", onclick: () => { round.at++; if (round.at < round.list.length) ask(); else finish(); } }, at + 1 < list.length ? "السؤال التالي" : "شف درجتك");
-    after.replaceChildren(slide >= 0 ? el("figure", { className: "source" }, el("figcaption", {}, `جا من ${nameOf(state.base.slides[slide])}`), slideView(state.base.slides[slide])) : "", el("p", { className: "from" }, fromOf(q)), next); after.hidden = false;
+    const slide = place(); after.replaceChildren(slide ? el("figure", { className: "source" }, el("figcaption", {}, `جا من ${nameOf(slide)}`), slideView(slide)) : "", el("p", { className: "from" }, fromOf(q)), next); after.hidden = false;
     if (good === null) { next.hidden = true; const own = (value, text) => el("button", { className: value ? "alt good" : "alt bad", onclick: () => { mark(q, value); judge.remove(); next.hidden = false; next.focus({ preventScroll: true }); verdict.textContent = value ? "تمام" : "ترجع لك في «اللي غلطت فيها»"; } }, text), judge = el("div", { className: "row" }, own(1, "عرفته"), own(0, "ما عرفته")); verdict.after(judge); }
     verdict.focus({ preventScroll: true }); (body.getBoundingClientRect().bottom > innerHeight * 0.8 ? verdict : after).scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };

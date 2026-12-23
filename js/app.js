@@ -1,9 +1,9 @@
 // The tool, one step at a time: slides, past exams, and what came of them.
 
 import { $, el, aria, count, size } from "./words.js";
-import { state, news, begin, go, forget, save, add, paste, remove, unlock, rewrite, waiting, top, next, cardsOf, tested, units, marks, pick, picture, keyOf, nameOf, unitOf, headOf, stayAwake, warm } from "./course.js";
+import { state, news, begin, go, leave, forget, save, store, keepHere, shelf, installed, add, paste, remove, unlock, rewrite, waiting, top, next, cardsOf, tested, units, marks, pick, picture, keyOf, nameOf, unitOf, headOf, stayAwake, warm } from "./course.js";
 import { bubble, slideView, questionView, answerOf, fromOf, toast } from "./show.js";
-import { quizStart, playing, alone } from "./quiz.js";
+import { quizStart, quizEnd, playing, alone } from "./quiz.js";
 import { Sheet } from "./bubbles.js";
 
 const { course } = state, VIEWS = ["slides", "papers", "result"]; let view = "", stale = true, unit = "";
@@ -13,7 +13,7 @@ const put = (box, ...kids) => box.replaceChildren(...kids.flat().filter(Boolean)
 
 function open(name, how) {
   if (name === "result" && !(course.decks.length && course.papers.length)) name = course.decks.length ? "papers" : "slides";
-  if (how && name !== view) history[`${how}State`]({ view: name }, ""); view = name; for (const v of VIEWS) $(`view-${v}`).hidden = v !== name;
+  if (how === "replace" || (how && name !== view)) history[`${how}State`]({ ...(how === "replace" && history.state), view: name, id: course.id }, ""); view = name; for (const v of VIEWS) $(`view-${v}`).hidden = v !== name;
   drawSteps(); if (name === "result") drawResult(); alone(name === "result" && tab() === "quiz" && playing()); if (how === "push") { scrollTo(0, 0); $(`view-${name}`).querySelector("h1").focus({ preventScroll: true }); }
 }
 function drawSteps() {
@@ -22,10 +22,10 @@ function drawSteps() {
 }
 for (const [k, b] of [...$("steps").querySelectorAll("button")].entries()) { b.querySelector(".bubble").replaceWith(bubble(k + 1)); b.onclick = () => open(b.dataset.view, "push"); }
 $("to-papers").onclick = () => open("papers", "push"); $("to-result").onclick = () => open("result", "push"); $("back-papers").onclick = () => open("papers", "push");
-addEventListener("popstate", (e) => { if (e.state?.view) open(e.state.view); });
+const same = () => history.state?.id === course.id;
+addEventListener("popstate", () => { if (same() && history.state.view) open(history.state.view); });
 addEventListener("hashchange", () => { // another course is another page; an earlier step of this one, from before it had its own address, is not
-  const want = location.hash.slice(1), kept = state.shelf.some((c) => c.id === course.id); if (want === course.id) return;
-  if (kept && history.state?.view && (!want || want === "new")) history.replaceState(history.state, "", `#${course.id}`); else location.reload();
+  if (location.hash.slice(1) === course.id) return; if (!same()) leave(); else if (state.named) history.replaceState(history.state, "", `#${course.id}`);
 });
 
 // ---- files ----------------------------------------------------------------------------
@@ -41,6 +41,7 @@ function row(item, kind, acts = true) {
   const [text, look] = sayOf(item, kind), line = el("p", { className: look }, text), li = el("li", {}, el("b", { dir: "auto" }, item.name), line);
   if (acts) li.append(el("div", { className: "side" }, kind === "paper" && !item.reading && !item.error && el("button", { className: "link", onclick: () => showPaper(item) }, "شف الأسئلة"), el("button", { className: "link", ariaLabel: `${item.reading ? "أوقف" : "شيل"} ${item.name}`, onclick: () => remove(item, kind) }, item.reading ? "أوقف" : "شيله")));
   if (item.reading) { const bar = el("progress", { max: item.of || 1, value: item.at || 0, ariaLabel: item.name, hidden: !item.of }); li.append(bar); Object.assign(li, { item, tick() { line.textContent = item.reading; bar.hidden = !item.of; if (item.of) { bar.max = item.of; bar.value = item.at; } } }); }
+  if (item.offline && acts) li.append(el("div", { className: "row" }, el("button", { className: "alt", onclick: async () => { if (navigator.onLine === false) toast("ما فيه اتصال بالإنترنت للحين"); else { await store(); leave(); } } }, "حدّث الصفحة")));
   if (item.locked && acts) { const input = el("input", { type: "password", className: "field", placeholder: "كلمة مرور الملف", ariaLabel: "كلمة مرور الملف", autocomplete: "off" }), send = () => input.value && unlock(item, kind, input.value); input.onkeydown = (e) => { if (e.key === "Enter") send(); }; li.append(el("div", { className: "row" }, input, el("button", { className: "alt", onclick: send }, "افتحه"))); }
   return li;
 }
@@ -48,14 +49,14 @@ function drawFiles() {
   const { decks, papers } = course, usable = (list) => list.some((f) => f.reading || f.doc || f.questions?.length), typing = document.activeElement?.type === "password" && document.activeElement.value;
   if (!typing) { fill("deck-list", decks.map((d) => row(d, "deck"))); fill("paper-list", papers.map((p) => row(p, "paper"))); } // (nobody loses a password half written)
   for (const [id, list, first, more] of [["slides", decks, "اختر السلايدات", "أضف ملف ثاني"], ["papers", papers, "اختر الاختبارات", "أضف اختبار ثاني"]]) { const label = $(`${id}-label`); label.textContent = list.length ? more : first; label.className = usable(list) ? "alt" : "go"; label.parentElement.classList.toggle("small", list.length > 0); }
-  $("to-papers").hidden = !usable(decks); $("to-result").hidden = !usable(papers) || !usable(decks); $("first-time").hidden = decks.length + papers.length > 0; $("demo").hidden = !state.demo; drawShelf(); drawSteps(); if (view === "result") drawResult();
+  $("to-papers").hidden = !usable(decks); $("to-result").hidden = !usable(papers) || !usable(decks); $("before").hidden = !state.before; $("first-time").hidden = decks.length + papers.length > 0 || !!state.before; $("demo").hidden = !state.demo; drawShelf(); drawSteps(); if (view === "result") drawResult();
 }
 for (const [id, kind] of [["slides", "deck"], ["papers", "paper"]]) {
   $(id).onchange = (e) => { const list = [...e.target.files]; e.target.value = ""; add(kind, list); };
   const zone = document.querySelector(`[data-for=${id}]`); zone.ondragover = (e) => { e.preventDefault(); zone.classList.add("over"); }; zone.ondragleave = () => zone.classList.remove("over"); zone.ondrop = (e) => { e.preventDefault(); zone.classList.remove("over"); add(kind, e.dataTransfer.files); };
 }
 addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => e.preventDefault());
-$("paste").onclick = () => showPaper(paste()); $("example").onclick = () => go("example"); $("leave-demo").onclick = () => go("new");
+$("paste").onclick = () => showPaper(paste()); $("example").onclick = () => go("example"); $("leave-demo").onclick = () => go("new"); $("before").querySelector("button").onclick = () => go(state.before);
 
 /** The questions of one paper as they were cut out of it, or its text, for whoever wants to correct it. */
 function showPaper(paper, writing = !paper.questions.length) {
@@ -79,7 +80,7 @@ function drawResult() {
   if (!result) { stale = true; fill("wait-list", busy.map((f) => row(f, "", false))); if (!busy.length && !state.say && !trouble) { const empty = course.papers.length > 0; $("trouble").hidden = false; $("trouble-say").textContent = empty ? "ما فيه أسئلة مقروءة للحين. تأكد من ملفات الاختبارات." : ""; } return; }
   seen = true; fill("wait-list"); $("refile").hidden = !course.decks.some((d) => d.doc && d.pdf && !d.file && !d.reading); if (!stale) return; stale = false;
   const { asks, lost, asked, papers } = result, y = scrollY, all = asks.length, total = state.base.slides.length;
-  $("course").value = course.name; $("result-say").textContent = `${count(all - lost, "question")} من ${count(papers.length, "exam")}، ${all - lost === 1 ? "جا" : "كلها جت"} من ${count(asked, "slide")}${asked <= total / 2 ? " بس" : ""}. المادة كلها ${count(total, "slide")}.`;
+  $("course").value = course.name; drawKept(); $("result-say").textContent = `${count(all - lost, "question")} من ${count(papers.length, "exam")}، ${all - lost === 1 ? "جا" : "كلها جت"} من ${count(asked, "slide")}${asked <= total / 2 ? " بس" : ""}. المادة كلها ${count(total, "slide")}.`;
   const open = asks.filter((a) => a.slide >= 0 && !a.sure && !a.pick), rows = units().filter((u) => u.questions); if (!rows.some((u) => `${u.id}` === unit)) unit = "";
   fill("unsure", open.length > 0 && el("span", {}, `${count(open.length, "question")} ${open.length === 1 ? "يبي" : "تبي"} تأكيدك: ${open.length === 1 ? "هل هذا سلايده" : "هل هذي سلايداتها"}؟ `), open.length > 0 && el("button", { className: "link", onclick: () => choose(open[0], open) }, open.length === 1 ? "راجعه" : "راجعها")); $("unsure").hidden = !open.length;
   fill("unit", el("option", { value: "" }, "كل المحاضرات"), rows.map((u) => el("option", { value: u.id, selected: `${u.id}` === unit }, `${u.name} (${u.questions})`))); $("unit").hidden = rows.length < 2;
@@ -104,6 +105,9 @@ function drawFacts() {
   aria($("sheet"), "label", `سلايدات المادة. المظلل منها جت منه أسئلة: ${top().map(({ slide }) => slide.page).join("، ")}`); sheet.set(state.base.slides.length, marks());
 }
 $("refile").querySelector("button").onclick = () => $("slides").click(); $("peek").onclick = () => { seen = true; drawResult(); }; $("alike").ontoggle = drawAlike; $("unit").onchange = (e) => { unit = e.target.value; drawStudy(); }; $("course").oninput = (e) => { course.name = e.target.value.trim(); save(); };
+/** Nothing stays on the device unless the reader says so. */
+function drawKept() { $("keep").hidden = course.kept || state.demo; $("keep-say").hidden = state.demo; $("keep-say").textContent = course.kept ? "محفوظة في هذا الجهاز، وتلقاها في «موادي»." : "ما تنحفظ إلا إذا ضغطت «احفظها»."; }
+$("keep").onclick = async () => { $("keep").disabled = true; await keepHere(); $("keep").disabled = false; };
 
 const TABS = ["study", "quiz"], tab = () => history.state?.tab || "study";
 function showTab(name) {
@@ -123,7 +127,7 @@ function look(q) {
 }
 /** Which slide does it belong to? One question, or all the doubtful ones in turn. */
 function choose(q, list = null) {
-  const box = $("chooser"), { slides, decks } = state.base, at = list ? list.indexOf(q) : 0, slide = slides[q.slide];
+  if (!state.base) return; const box = $("chooser"), { slides, decks } = state.base, at = list ? list.indexOf(q) : 0, slide = slides[q.slide];
   const turn = () => { const more = list?.slice(at + 1).find((a) => !course.picks[a.name]); if (more) choose(more, list); else { box.close(); if (list) toast("راجعتها كلها"); } };
   const done = (value) => { for (const a of q.all || [q]) pick(a, value); turn(); };
   const file = decks.length > 1 && el("select", { className: "field", ariaLabel: "الملف" }, decks.map((d, k) => el("option", { value: k }, d.name))), number = el("input", { type: "number", min: 1, inputMode: "numeric", className: "field", placeholder: "رقم السلايد", ariaLabel: "رقم السلايد" });
@@ -154,17 +158,20 @@ $("save").onclick = () => { if (!making) pdfChoices(); $("pdf").showModal(); }; 
 
 // ---- saved courses, and the rest ------------------------------------------------------
 
+const APPLE = /apple/i.test(navigator.vendor || "") && !installed(); // Safari forgets what was not opened for a week, except for what is on the home screen
 function drawShelf() {
-  const { shelf } = state; $("open-shelf").hidden = !shelf.length;
-  fill("shelf-list", shelf.map((c) => { const name = c.name || "بدون اسم", here = c.id === course.id && !state.demo, off = el("button", { className: "link", ariaLabel: `احذف ${name}`, onclick: () => { if (off.sure) forget(c.id); else { off.sure = true; off.textContent = "متأكد؟"; off.classList.add("bad"); } } }, "احذفها"); return el("li", {}, el("button", { className: "pick", ariaCurrent: here ? "true" : null, onclick: () => (here ? $("shelf").close() : go(c.id)) }, el("b", { dir: "auto" }, name), here && el("span", {}, "المفتوحة الحين")), off); }));
+  const list = state.shelf; $("open-shelf").hidden = !list.length; drawKept(); if (!list.length && $("shelf").open) $("shelf").close();
+  $("shelf-say").textContent = `محفوظة في هذا الجهاز بس، وتبقى لين تحذفها.${APPLE ? " وسفاري يمسح المواقع اللي ما انفتحت أسبوع، فنزّلها PDF أو أضف الأداة إلى الشاشة الرئيسية." : ""}`;
+  fill("shelf-list", list.map((c) => { const name = c.name || "بدون اسم", here = c.id === course.id && !state.demo, off = el("button", { className: "link", ariaLabel: `احذف ${name}`, onclick: () => { if (off.sure) forget(c.id); else { off.sure = true; off.textContent = "متأكد؟"; off.classList.add("bad"); } } }, "احذفها"); return el("li", {}, el("button", { className: "pick", ariaCurrent: here ? "true" : null, onclick: () => (here ? $("shelf").close() : go(c.id)) }, el("b", { dir: "auto" }, name), el("span", {}, [here && "المفتوحة الحين", c.size > 0 && size(c.size)].filter(Boolean).join("، "))), off); }));
 }
-$("open-shelf").onclick = () => { drawShelf(); $("shelf").showModal(); }; $("open-help").onclick = () => $("help").showModal(); $("new-course").onclick = () => go("new");
+$("open-shelf").onclick = async () => { await shelf(); if (!state.shelf.length) return; drawShelf(); $("shelf").showModal(); }; $("open-help").onclick = () => $("help").showModal(); $("new-course").onclick = () => go("new");
 for (const b of document.querySelectorAll("dialog [data-close]")) b.onclick = () => b.closest("dialog").close();
 for (const box of document.querySelectorAll("dialog")) box.addEventListener("click", (e) => { if (e.target === box && box.id !== "asked") box.close(); });
 
 news.addEventListener("files", drawFiles); news.addEventListener("shelf", drawShelf); news.addEventListener("toast", (e) => toast(e.detail));
 news.addEventListener("tick", (e) => { for (const li of document.querySelectorAll(".files li")) if (li.item === e.detail) li.tick(); });
-news.addEventListener("say", () => { if (!state.result) drawResult(); }); news.addEventListener("result", () => { stale = true; drawSteps(); drawResult(); });
-drawFiles(); open("slides", history.state?.view ? null : "replace");
-begin().then(() => open(history.state?.view && (history.state.view !== "slides" || !course.decks.length) ? history.state.view : course.decks.length && course.papers.length ? "result" : course.decks.length ? "papers" : "slides", "replace"));
+news.addEventListener("say", () => { if (!state.result) drawResult(); }); news.addEventListener("result", () => { stale = true; if (!state.result) quizEnd(); drawSteps(); drawResult(); });
+drawFiles(); if (!/^#(?:\w{8,16}|example)$/.test(location.hash)) open("slides", "replace"); // (a course that is being fetched shows itself when it is here)
+const show = () => open(history.state?.view && (history.state.view !== "slides" || !course.decks.length) ? history.state.view : course.decks.length && course.papers.length ? "result" : course.decks.length ? "papers" : "slides", "replace");
+begin().then(show, show);
 (window.requestIdleCallback || setTimeout)(() => warm());

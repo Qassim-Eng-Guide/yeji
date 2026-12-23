@@ -152,7 +152,16 @@ export function createReader(load, lanes = 1) {
     if (!workers.has(key)) workers.set(key, load(lang));
     return workers.get(key);
   };
-  const run = async (lang, image, lane) => (await (await worker(lang, lane)).recognize(image.file, {}, { blocks: true, text: false })).data;
+  /** Reads a picture. A worker that could not start, or that fell over a picture, is replaced by a new one, once. */
+  const run = async (lang, image, lane) => {
+    for (let again = false; ; again = true) {
+      const own = worker(lang, lane), key = `${lang}/${lane}`;
+      try { return (await (await own).recognize(image.file, {}, { blocks: true, text: false })).data; } catch (error) {
+        if (workers.get(key) === own) workers.delete(key);
+        own.then((w) => w.terminate?.()).catch(() => {}); if (again) throw error;
+      }
+    }
+  };
   return {
     /** @returns {Promise<{words:object[], confidence:number}>} positions in pixels of the image */
     async read(image) {
@@ -170,19 +179,20 @@ export function createReader(load, lanes = 1) {
       if (lost.length) {
         const more = [], one = await worker("Arabic", lane);
         let left = lost.sort((p, q) => q.dark - p.dark).slice(0, 30);
-        for (const mode of ["7", "13"]) { // as a line of a page, then as a line whatever it looks like
-          if (!left.length) break;
-          await one.setParameters({ tessedit_pageseg_mode: mode });
-          const again = [];
-          for (const piece of left) {
-            const part = crop(image, piece.bbox), found = wordsOf((await one.recognize(part.file, {}, { blocks: true, text: false })).data);
-            if (!found.length || middle(found.map((w) => w.conf)) < 60) { again.push(piece); continue; }
-            const { x0, x1 } = piece.bbox, line = { bbox: piece.bbox, baseline: { x0, y0: part.base, x1, y1: part.base } };
-            for (const w of found) more.push({ ...w, x0: w.x0 + part.dx, x1: w.x1 + part.dx, y0: w.y0 + part.dy, y1: w.y1 + part.dy, y: part.base, high, line });
+        try {
+          for (const mode of ["7", "13"]) { // as a line of a page, then as a line whatever it looks like
+            if (!left.length) break;
+            await one.setParameters({ tessedit_pageseg_mode: mode });
+            const again = [];
+            for (const piece of left) {
+              const part = crop(image, piece.bbox), found = wordsOf((await one.recognize(part.file, {}, { blocks: true, text: false })).data);
+              if (!found.length || middle(found.map((w) => w.conf)) < 60) { again.push(piece); continue; }
+              const { x0, x1 } = piece.bbox, line = { bbox: piece.bbox, baseline: { x0, y0: part.base, x1, y1: part.base } };
+              for (const w of found) more.push({ ...w, x0: w.x0 + part.dx, x1: w.x1 + part.dx, y0: w.y0 + part.dy, y1: w.y1 + part.dy, y: part.base, high, line });
+            }
+            left = again;
           }
-          left = again;
-        }
-        await one.setParameters({ tessedit_pageseg_mode: "6" });
+        } finally { await one.setParameters({ tessedit_pageseg_mode: "6" }).catch(() => {}); } // (the next page must not be read as a single line)
         const fresh = more.filter((b) => b.conf >= 45 && !sound.some((a) => cover(a, b) > 0.3 || cover(b, a) > 0.3));
         words = [...words.filter((w) => sound.includes(w) || !fresh.some((m) => cover(m, w) > 0.3)), ...fresh];
       }

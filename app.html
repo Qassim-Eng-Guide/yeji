@@ -37,6 +37,7 @@
     <ul class="files" id="deck-list"></ul>
     <button class="go" id="to-papers" hidden>التالي</button>
     <p class="quiet" id="first-time">أول مرة؟ <button class="link" id="example">شف مثال جاهز</button></p>
+    <p class="quiet" id="before" hidden>كنت فاتح مادة قبل شوي وما حفظتها. <button class="link">كمّلها</button></p>
   </section>
 
   <section class="view" id="view-papers" hidden>
@@ -61,13 +62,13 @@
     <div id="wait" class="wait" hidden><h2>أجهّز لك النتيجة</h2><ul class="files" id="wait-list"></ul><p id="wait-say" class="quiet" role="status"></p><button class="link" id="peek" hidden>ورني اللي جهز</button></div>
     <div id="trouble" class="wait" hidden><h2>ما طلعت نتيجة</h2><p id="trouble-say"></p><button class="go" id="back-papers">ارجع للاختبارات</button></div>
     <div id="outcome" hidden>
-      <input id="course" class="name" aria-label="اسم المادة" autocomplete="off" maxlength="80" placeholder="اكتب اسم المادة">
+      <div class="title"><input id="course" class="name" aria-label="اسم المادة" autocomplete="off" maxlength="80" placeholder="اكتب اسم المادة"><button class="alt" id="keep">احفظها</button></div>
       <p class="say" id="result-say"></p>
+      <p class="quiet" id="keep-say"></p>
       <p class="quiet" id="more-say" role="status" hidden></p>
       <p class="notice" id="refile" hidden>صور السلايدات ما انحفظت في هذا المتصفح. <button class="link">اختر الملف مرة ثانية</button></p>
       <div class="tabs" role="tablist" aria-label="النتيجة"><button role="tab" id="tab-study" aria-controls="study">ذاكر</button><button role="tab" id="tab-quiz" aria-controls="quiz">اختبر نفسك</button></div>
       <div id="study" role="tabpanel" aria-labelledby="tab-study">
-        
         <div class="tools"><select id="unit" aria-label="المحاضرة"></select><button class="alt" id="save">نزّلها PDF</button></div>
         <p class="quiet" id="unsure" hidden></p>
         <p class="done-say" id="done-say" role="status"></p>
@@ -87,8 +88,8 @@
   <li><b>حط السلايدات.</b> ملف المادة كامل، PDF أو PowerPoint.</li>
   <li><b>حط الاختبارات السابقة.</b> ملف أو صور من جوالك.</li>
   <li><b>ذاكر واختبر نفسك.</b> كل سلايد جا منه سؤال يطلع وتحته سؤاله مقصوص من ورقته. وإذا خلصت، اضغط «اختبر نفسك».</li>
-</ol><p class="quiet">شغلك محفوظ في هذا المتصفح. سكّر الصفحة وارجع لها متى ما بغيت.</p><button class="go" data-close>فهمت</button></dialog>
-<dialog id="shelf" aria-labelledby="shelf-head"><h2 id="shelf-head">موادي</h2><ul class="shelf" id="shelf-list"></ul><button class="go" id="new-course">مادة جديدة</button><button class="link" data-close>رجوع</button></dialog>
+</ol><p class="quiet">ملفاتك ما تطلع من جهازك. وإذا تبي ترجع للمادة بعدين، اضغط «احفظها» جنب اسمها.</p><button class="go" data-close>فهمت</button></dialog>
+<dialog id="shelf" aria-labelledby="shelf-head"><h2 id="shelf-head">موادي</h2><p class="quiet" id="shelf-say"></p><ul class="shelf" id="shelf-list"></ul><button class="go" id="new-course">مادة جديدة</button><button class="link" data-close>رجوع</button></dialog>
 <dialog id="asked" aria-labelledby="asked-head"></dialog>
 <dialog id="chooser" aria-labelledby="chooser-head"></dialog>
 <dialog id="viewer" aria-label="السؤال كما هو في الورقة"></dialog>
