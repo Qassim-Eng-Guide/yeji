@@ -11,7 +11,7 @@ const files = () => import("./files.js"); export const warm = () => Promise.all(
 const id = () => `${Date.now().toString(36)}${(last++).toString(36)}`;
 const blank = () => ({ id: id(), name: "", decks: [], papers: [], picks: {}, done: {}, missed: {}, kept: false });
 /** `course` is what was brought (`kept` when the reader saved it), `named` whether it is on the device, under its name in the address; `base` the slides made ready, `result` the outcome, `shelf` the saved courses with the latest first, `before` what this tab was busy with and nobody saved. */
-export const state = { course: blank(), named: false, base: null, result: null, demo: false, shelf: [], before: "", say: "", trouble: "", working: false };
+export const state = { course: blank(), named: false, base: null, result: null, demo: false, shelf: [], before: "", say: "", trouble: "", working: false, chosen: false };
 /** Heard by the page: "files" when a list changed, "tick" while a file is read, "say" while questions are tied, "result", "shelf" and "toast". */
 export const news = new EventTarget();
 const tell = (type, detail) => news.dispatchEvent(Object.assign(new Event(type), { detail }));
@@ -87,7 +87,7 @@ async function sample() {
   tell("files"); await refresh();
 }
 /** Leaves the sample as soon as someone brings files of their own. */
-function own() { state.before = ""; if (!state.demo) return; state.demo = false; Object.assign(state.course, blank()); hold(state.course.id); state.base = state.result = null; history.replaceState({ ...history.state, id: state.course.id }, "", "#new"); tell("files"); tell("result"); }
+function own() { state.before = ""; state.chosen = true; if (!state.demo) return; state.demo = false; Object.assign(state.course, blank()); hold(state.course.id); state.base = state.result = null; history.replaceState({ ...history.state, id: state.course.id }, "", "#new"); tell("files"); tell("result"); }
 
 /** Each question takes the picture that was cut out for it. */
 function dress(paper, cuts) { paper.cuts = cuts; for (const q of paper.questions) if (q.cut !== undefined && !cuts[q.cut]) delete q.cut; }

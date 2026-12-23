@@ -182,6 +182,6 @@ news.addEventListener("files", drawFiles); news.addEventListener("shelf", drawSh
 news.addEventListener("tick", (e) => { for (const li of document.querySelectorAll(".files li")) if (li.item === e.detail) li.tick(); });
 news.addEventListener("say", () => { if (!state.result) drawResult(); }); news.addEventListener("result", () => { stale = true; if (!state.result) quizEnd(); drawSteps(); drawResult(); });
 drawFiles(); if (!/^#(?:\w{8,16}|example)$/.test(location.hash)) open("slides", "replace"); // (a course that is being fetched shows itself when it is here)
-const show = () => open(history.state?.view && (history.state.view !== "slides" || !course.decks.length) ? history.state.view : course.decks.length && course.papers.length ? "result" : course.decks.length ? "papers" : "slides", "replace");
+const show = () => state.chosen && view ? null : open(history.state?.view && (history.state.view !== "slides" || !course.decks.length) ? history.state.view : course.decks.length && course.papers.length ? "result" : course.decks.length ? "papers" : "slides", "replace");
 begin().then(show, show);
 (window.requestIdleCallback || setTimeout)(() => warm());

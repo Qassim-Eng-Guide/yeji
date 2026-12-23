@@ -1,6 +1,6 @@
 {
   "name": "yeji",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "Every past exam question, cut out of its paper and laid under the slide it came from. Then test yourself. Arabic first, runs in the browser, nothing is uploaded.",
   "type": "module",
