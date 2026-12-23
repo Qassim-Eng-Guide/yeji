@@ -89,7 +89,7 @@ export function understand(doc) {
 }
 
 /** An exam is a sheet of paper: its pictures are cleaned as such. */
-const onPaper = (env) => ({ ...env, render: (page, scale, turn) => env.render(page, scale, turn, true), openImage: async (...of) => { const image = await env.openImage(...of); return { width: image.width, height: image.height, close: image.close, draw: (scale, turn) => image.draw(scale, turn, true) }; } });
+const onPaper = (env) => ({ ...env, patient: true, render: (page, scale, turn) => env.render(page, scale, turn, true), openImage: async (...of) => { const image = await env.openImage(...of); return { width: image.width, height: image.height, close: image.close, draw: (scale, turn) => image.draw(scale, turn, true) }; } });
 
 /** A paper of past questions, with every question cut out of its page as it was printed, where it has pages. */
 export async function readPaper(file, { onPage, onPicture, onCut, signal, password } = {}) {
