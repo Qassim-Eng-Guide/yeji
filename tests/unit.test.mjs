@@ -109,13 +109,19 @@ test("a photographed exam: numbers that go up, and options that belong to them",
 /** A photographed page of these lines, from the top down; "|" is a wide space, as between options that stand beside each other. */
 const photographed = (...lines) => [{ number: 1, view: { width: 612, height: 828, lines: lines.map((line, i) => { let x = 560; const y = 90 + 26 * i, words = []; for (const part of line.split(" ")) { if (part === "|") { x -= 60; continue; } const w = 6.2 * part.length; words.push([part, x - w, y - 12, x, y + 3]); x -= w + 5; } return { words, y, high: 17 }; }) } }];
 const readings = (...lines) => questionsIn(photographed(...lines)).questions.map((q) => [q.text, q.options.map((o) => o.text)]);
+test("an option that was read on its own goes back into the gap of its line", async () => {
+  const { questionsIn } = await import("../js/photo.js"), word = (s, x0, x1, y) => [s, x0, y, x1, y + 14], line = (y, ...words) => ({ y: y + 12, high: 20, words: words.map(([s, x0, x1]) => word(s, x0, x1, y)) });
+  const ask = (y, n) => line(y, [`${n}-`, 520, 540], ["لون", 480, 515], ["القهوة", 430, 475], ["هو:", 400, 425]), rest = (y) => line(y, ["أ-", 520, 540], ["أحمر.", 470, 515], ["ب-", 420, 440], ["أسود.", 370, 415], ["ج-", 320, 340], ["أخضر.", 270, 315], ["د-", 220, 240], ["أبيض.", 170, 215]);
+  const torn = rest(320), out = { ...torn, y: torn.y - 2, words: torn.words.splice(4, 2) }, page = { number: 1, width: 612, height: 828, view: { width: 612, height: 828, turn: 0, lines: [ask(100, 1), rest(130), ask(200, 2), rest(230), ask(290, 3), torn, out] } };
+  assert.deepEqual(questionsIn([page]).questions.map((q) => q.options.length), [4, 4, 4]); page.view.lines.reverse(); assert.deepEqual(questionsIn([page]).questions.map((q) => q.options.length), [4, 4, 4]);
+});
 test("a photo that stands on its head is read on a slow device too", async () => {
   const now = Date.now; let clock = 0; Date.now = () => clock; const tried = [], words = (confidence) => ({ confidence, rules: [], words: Array.from({ length: 80 }, (_, i) => ({ text: "كلمة", x0: 40 + 90 * (i % 8), y0: 40 + 40 * Math.floor(i / 8), x1: 110 + 90 * (i % 8), y1: 64 + 40 * Math.floor(i / 8), high: 24, conf: confidence, line: Math.floor(i / 8) })) });
   try { const { readPicture } = await import("../engine/src/read-picture.js"); await readPicture({ width: 600, height: 800 }, async (scale, turn) => turn, { patient: true, reader: { read: async (turn) => { tried.push(turn); clock += 50_000; return words(turn === 180 ? 90 : 9); } } }).catch(() => {}); } finally { Date.now = now; }
   assert.deepEqual(tried.slice(0, 2), [0, 180]);
 });
 test("a page that is put to sleep keeps no other page waiting for the store", async () => {
-  const made = [], heard = {}; class Request {} Object.assign(globalThis, { IDBRequest: Request, addEventListener: (name, act) => { heard[name] = act; } });
+  const made = [], heard = {}; class Request {} Object.defineProperty(globalThis, "navigator", { configurable: true, value: { vendor: "Apple Computer, Inc." } }); Object.assign(globalThis, { IDBRequest: Request, addEventListener: (name, act) => { heard[name] = act; } });
   const store = { put: () => new Request(), get: () => new Request() }, db = { transaction: () => { const t = { objectStore: () => store, commit: () => { t.ended = "commit"; }, abort: () => { if (t.ended) throw new Error("ended"); t.ended = "abort"; t.onabort(); } }; made.push(t); return t; } };
   globalThis.indexedDB = { open: () => { const r = {}; queueMicrotask(() => { r.result = db; r.onsuccess(); }); return r; } };
   const { keep, enlist } = await import("../js/store.js"), kept = keep("course-a", {}), listing = enlist({ id: "a" }, true); await new Promise((r) => setTimeout(r)); assert.deepEqual(made.map((t) => t.ended), ["commit", undefined]);

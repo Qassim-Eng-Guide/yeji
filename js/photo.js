@@ -41,6 +41,8 @@ function measured(lines, from = 0, to = 0) {
   const grid = gridOf(seconds, false) || (runs ? -1 : 0); for (const l of lines) Object.assign(l, { ends: [from ? Math.min(x0, from + l.high / 2) : x0, to ? Math.max(x1, to - l.high / 2) : x1], grid });
   return lines;
 }
+/** How much of a piece stands where a line has words already: nothing of it when it was read on its own out of a gap in the line. */
+const taken = (line, piece) => piece.words.reduce((n, w) => n + Math.max(0, ...line.words.map((o) => Math.min(o[3], w[3]) - Math.max(o[1], w[1]))), 0) / Math.max(1, piece.words.reduce((n, w) => n + w[3] - w[1], 0));
 /** Pieces of one line are joined, and marks of the frame around the sheet are left out. */
 function joined(list, arabic) {
   const pieces = list.map((l) => ({ words: l.words.filter((w) => w[0].trim()), high: l.high, base: l.y })).filter((l) => l.words.length).map((l) => {
@@ -48,8 +50,8 @@ function joined(list, arabic) {
   }).sort((a, b) => a.y - b.y);
   const usual = middle(pieces.filter((l) => l.words.length > 3).map((l) => l.high)) || 10, out = [];
   for (const p of pieces) {
-    const same = out.filter((l) => Math.abs(l.y - p.y) < 0.62 * usual && Math.min(l.x1, p.x1) - Math.max(l.x0, p.x0) < 0.35 * Math.min(l.x1 - l.x0, p.x1 - p.x0)).sort((a, b) => Math.abs(a.y - p.y) - Math.abs(b.y - p.y))[0];
-    if (out.some((l) => Math.abs(l.y - p.y) < 0.7 * usual && Math.min(l.x1, p.x1) - Math.max(l.x0, p.x0) > 0.6 * (p.x1 - p.x0) && l.words.length >= p.words.length)) continue; // (a line that was read twice)
+    const same = out.filter((l) => Math.abs(l.y - p.y) < 0.62 * usual && Math.max(taken(l, p), taken(p, l)) < 0.35).sort((a, b) => Math.abs(a.y - p.y) - Math.abs(b.y - p.y))[0];
+    if (out.some((l) => Math.abs(l.y - p.y) < 0.7 * usual && taken(l, p) > 0.6 && l.words.length >= p.words.length)) continue; // (a line that was read twice)
     if (same) { const n = same.words.length, m = p.words.length; same.y = (same.y * n + p.y * m) / (n + m); same.base = (same.base * n + p.base * m) / (n + m); same.words.push(...p.words); same.x0 = Math.min(same.x0, p.x0); same.x1 = Math.max(same.x1, p.x1); } else out.push({ ...p, words: [...p.words] });
   }
   for (const l of out) {

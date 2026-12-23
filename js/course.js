@@ -161,7 +161,7 @@ async function read(item, kind) {
     }
     item.reading = "";
   } catch (error) { item.reading = ""; item.locked = error.code === "password"; item.offline = error.code === "offline" || /imported module|importing a module|failed to fetch/i.test(error.message); item.error = item.locked && item.password ? "كلمة المرور غير صحيحة" : error.code ? error.message : item.offline ? "ما اكتمل تحميل الأداة. تأكد من اتصالك بالإنترنت ثم حدّث الصفحة" : `ما قدرت أقرأ الملف (${String(error.message || error).slice(0, 80)})`; } finally { stayAwake(false); }
-  if (item.gone) return; tell("files"); refresh();
+  if (item.gone) return; refresh(); tell("files"); // (in this order: a result without this file is not shown any more)
 }
 
 /** Takes a corrected text. A question that is still the same one keeps its picture and its answer. */

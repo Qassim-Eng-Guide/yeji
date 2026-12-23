@@ -14,7 +14,11 @@ async function pump() {
   const far = (box) => Math.abs(box.getBoundingClientRect().top - 0.2 * innerHeight);
   while (queue.length) { // the nearest to the eye first
     const box = queue.splice(queue.reduce((best, b, i) => (far(b) < far(queue[best]) ? i : best), 0), 1)[0]; if (!box.near || !box.isConnected || box.done) continue;
-    try { const { key } = box; let url = shown.get(key); if (!url) { url = URL.createObjectURL(await picture(box.slide, 960)); shown.set(key, url); } if (box.key === key) box.put(url); } catch (error) { box.lastChild.textContent = "ما قدرت أعرض هذا السلايد"; box.done = true; if (/NotReadable|NotFound/.test(error?.name)) lost(box.slide); }
+    try { const { key } = box; let url = shown.get(key); if (!url) { url = URL.createObjectURL(await picture(box.slide, 960)); shown.set(key, url); } if (box.key === key) box.put(url); } catch (error) {
+      const gone = /NotReadable|NotFound/.test(error?.name); box.tries = (box.tries || 0) + 1;
+      if (!gone && box.tries < 3) setTimeout(() => { if (box.near && !box.done) { queue.push(box); pump(); } }, 1500); // (a phone that is short of memory draws nothing for a moment)
+      else { box.lastChild.textContent = "ما قدرت أعرض هذا السلايد"; box.done = true; if (gone) lost(box.slide); }
+    }
   }
   busy = false;
 }
