@@ -85,7 +85,7 @@ npm start
 | `app.html` و`js/app.js` و`js/quiz.js` | الأداة: الخطوات والنتيجة، و«اختبر نفسك» |
 | `js/` | الأسئلة، القص، الربط، الترتيب، وملف المذاكرة |
 | `sw.js` و`js/install.js` | تركيب الأداة على الجهاز، وفتحها بدون نت |
-| `engine/` | قارئ الملفات من [نقي](https://github.com/mansouer-dev/naqi)، مع إضافات للاختبارات المصوّرة |
+| `engine/` | قارئ الملفات: PDF وWord وPowerPoint وصور الاختبارات |
 | `example/` | اختبارات المثال، وهي مخترعة. تنعاد بـ `node tools/make-example.mjs` |
 | `tools/` | خادم للتجربة على جهازك، وتجهيز الموقع للنشر |
 | `tests/` | الاختبارات، وتعاد مع كل تعديل على Chrome وFirefox ومحرك Safari |
